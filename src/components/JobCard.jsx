@@ -2,14 +2,10 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useSavedListings } from '../context/SavedListingsContext'
+import { CATEGORY_ICONS, GIG_TYPES, normalizeCategory } from '../shared/constants'
+import { formatPay, payBadge } from '../shared/format'
 
-const BADGE = {
-  Tech: 'bg-emerald-50 text-emerald-800 border-emerald-100',
-  Design: 'bg-purple-50 text-purple-800 border-purple-100',
-  Local: 'bg-amber-50 text-amber-800 border-amber-100',
-  Content: 'bg-pink-50 text-pink-800 border-pink-100',
-  Education: 'bg-blue-50 text-blue-800 border-blue-100',
-}
+const BADGE = 'bg-emerald-50 text-emerald-800 border-emerald-100'
 
 function timeAgo(timestamp) {
   if (!timestamp?.toMillis) return 'just now'
@@ -82,11 +78,9 @@ export default function JobCard({
         <div className="flex items-start justify-between gap-2 mb-3">
           <div className="flex items-center gap-1.5 flex-wrap">
             <span
-              className={`text-[10px] font-semibold uppercase tracking-wide px-2.5 py-1 rounded-full border ${
-                BADGE[job.category] || BADGE.Tech
-              }`}
+              className={`text-[10px] font-semibold uppercase tracking-wide px-2.5 py-1 rounded-full border ${BADGE}`}
             >
-              {job.category}
+              {CATEGORY_ICONS[normalizeCategory(job.category)] || ''} {normalizeCategory(job.category)}
             </span>
 
             <span
@@ -100,6 +94,24 @@ export default function JobCard({
             >
               {skill ? '🙋 Available' : '🧑‍💼 Hiring'}
             </span>
+
+            {job.urgent && (
+              <span
+                className="text-[10px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full"
+                style={{ background: '#fff1d6', color: '#a15c00' }}
+              >
+                ⚡ Urgent
+              </span>
+            )}
+
+            {!skill && job.gigType && GIG_TYPES[job.gigType] && (
+              <span
+                className="text-[10px] font-semibold uppercase tracking-wide px-2.5 py-1 rounded-full"
+                style={{ background: '#eef2ff', color: '#3a3f9a' }}
+              >
+                {GIG_TYPES[job.gigType]}
+              </span>
+            )}
 
           </div>
 
@@ -185,6 +197,15 @@ export default function JobCard({
             📍 {job.location}
           </span>
 
+          {job.subcategory && (
+            <span
+              className="text-[10px] px-2 py-1 rounded-lg"
+              style={{ background: 'var(--cream)', color: 'var(--muted)' }}
+            >
+              {job.subcategory}
+            </span>
+          )}
+
           {job.tags?.slice(0, compact ? 1 : 2).map(tag => (
             <span
               key={tag}
@@ -208,12 +229,11 @@ export default function JobCard({
                 color: 'var(--forest)',
               }}
             >
-              ₹{Number(job.payMin).toLocaleString()}–₹
-              {Number(job.payMax).toLocaleString()}
+              {formatPay(job)}
             </p>
 
-            <p className="text-[10px]" style={{ color: 'var(--muted)' }}>
-              {job.payType}
+            <p className="text-[10px]" style={{ color: job.budgetType === 'unpaid' ? '#9a5b00' : 'var(--muted)' }}>
+              {job.type === 'skill' ? 'per service' : payBadge(job)}
             </p>
           </div>
 
@@ -224,7 +244,7 @@ export default function JobCard({
             }}
             className="btn-primary text-xs px-4 py-2"
           >
-            {skill ? 'Hire →' : 'View →'}
+            {skill ? 'Hire →' : 'Apply →'}
           </button>
         </div>
       </div>

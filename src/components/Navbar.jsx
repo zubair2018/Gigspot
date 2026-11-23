@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import NotificationBell from './NotificationBell'
 
 export default function Navbar() {
   const { user, logout, isAdmin } = useAuth()
@@ -58,37 +59,33 @@ export default function Navbar() {
     }
   }
 
-  const freelancerDestination = user
-    ? '/post-skill'
-    : '/signup?intent=freelancer'
-
   return (
     <header className="gs-header" ref={containerRef}>
       <div className="gs-container gs-navbar">
-        <Link to="/" className="gs-logo" aria-label="Gigspot.in home">
-          gigspot<span>.in</span>
+        <Link to="/" className="gs-logo" aria-label="Gigspot home">
+          gigspot<span>.</span>
         </Link>
 
         <nav className="gs-desktop-nav" aria-label="Main navigation">
+          <NavLink to="/" end>Home</NavLink>
+          <NavLink to="/explore">Explore</NavLink>
+
           {user ? (
             <>
-              <Link className="gs-button gs-button-spark" to="/post-job">Post a request</Link>
+              <Link className="gs-button gs-button-spark" to="/post">Post a Gig</Link>
               <NavLink to="/messages">Messages</NavLink>
-              <NavLink to="/my-skills">My Skills</NavLink>
-              <NavLink to="/my-jobs">My Jobs</NavLink>
+              <NotificationBell />
 
               <div className="gs-menu-container">
                 <button
                   type="button"
                   className="gs-avatar"
                   onClick={() => toggleMenu('account')}
-                  aria-label="Open account menu"
+                  aria-label="Open profile menu"
                   aria-expanded={openMenu === 'account'}
                   aria-controls="gigspot-account-menu"
                 >
-                  {(user.displayName || user.email || 'G')
-                    .charAt(0)
-                    .toUpperCase()}
+                  {(user.displayName || user.email || 'G').charAt(0).toUpperCase()}
                 </button>
 
                 {openMenu === 'account' && (
@@ -98,8 +95,11 @@ export default function Navbar() {
                       <span>{user.email}</span>
                     </div>
 
-                    <Link to="/post-skill">Offer a skill</Link>
-                    <Link to="/post-job">Post a hiring request</Link>
+                    <Link to="/profile">My profile</Link>
+                    <Link to="/dashboard">Dashboard</Link>
+                    <Link to="/notifications">Notifications</Link>
+                    <Link to="/my-jobs">My gigs</Link>
+                    <Link to="/my-skills">My services</Link>
                     <Link to="/saved">Saved listings</Link>
                     {isAdmin && <Link to="/admin">Admin dashboard</Link>}
 
@@ -117,10 +117,9 @@ export default function Navbar() {
             </>
           ) : (
             <>
-              <Link to={freelancerDestination}>Join as freelancer</Link>
               <Link to="/signin">Sign in</Link>
-              <Link className="gs-button gs-button-outline" to="/signup">
-                Join
+              <Link className="gs-button gs-button-spark" to="/signup">
+                Join free
               </Link>
             </>
           )}
@@ -146,11 +145,10 @@ export default function Navbar() {
         >
           {user ? (
             <>
-              <Link to="/post-job">Post a request</Link>
-              <Link to="/post-skill">Offer a skill</Link>
-              <Link to="/my-skills">My Skills</Link>
-              <Link to="/my-jobs">My Jobs</Link>
-              <Link to="/messages">Messages</Link>
+              <Link to="/dashboard">Dashboard</Link>
+              <Link to="/notifications">Notifications</Link>
+              <Link to="/my-jobs">My gigs</Link>
+              <Link to="/my-skills">My services</Link>
               <Link to="/saved">Saved listings</Link>
               {isAdmin && <Link to="/admin">Admin dashboard</Link>}
 
@@ -160,14 +158,14 @@ export default function Navbar() {
                 disabled={signingOut}
                 onClick={handleLogout}
               >
-                {signingOut ? 'Signing out…' : 'Sign out'}
+                Sign out
               </button>
             </>
           ) : (
             <>
               <Link to="/signin">Sign in</Link>
-              <Link to="/signup">Create account</Link>
-              <Link to={freelancerDestination}>Join as freelancer</Link>
+              <Link to="/signup">Join free</Link>
+              <Link to="/explore?tab=talent">Talent directory</Link>
             </>
           )}
         </nav>

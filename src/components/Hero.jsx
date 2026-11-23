@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 const SEARCH_EXAMPLES = [
-  'Website development',
-  'Video editing',
-  'App development',
-  'Business tutor',
+  'Photographer in Srinagar',
+  'Weekend event helper',
+  'Social media manager',
+  'Home tutor in Jammu',
 ]
 
 export default function Hero({ onSearch, activeQuery = '' }) {
@@ -42,22 +42,22 @@ export default function Hero({ onSearch, activeQuery = '' }) {
   return (
     <section className="gs-hero">
       <div className="gs-hero-content">
-        <p className="gs-eyebrow">Independent talent. Real possibilities.</p>
+        <p className="gs-eyebrow">Kashmir’s local opportunity marketplace</p>
 
         <h1>
-          Find the right skills.
+          Find work. Hire talent.
           <br />
-          <span>Make it happen.</span>
+          <span>Grow together.</span>
         </h1>
 
         <p className="gs-hero-description">
-          Discover people who can build your website, grow your business,
-          edit your next video, and bring your ideas to life.
+          One-day gigs, weekend work, freelance projects and local services
+          across Jammu &amp; Kashmir. Free to join, free to post, free to apply.
         </p>
 
         <form className="gs-hero-search" onSubmit={handleSubmit}>
           <label htmlFor="gigspot-search" className="gs-sr-only">
-            Search freelance services
+            Search gigs, services and talent
           </label>
 
           <input
@@ -81,9 +81,9 @@ export default function Hero({ onSearch, activeQuery = '' }) {
           <span>Popular:</span>
 
           {[
-            ['Website development', 'website'],
-            ['Video editing', 'video'],
-            ['SEO expert', 'seo'],
+            ['Photographer', 'photographer'],
+            ['Event helper', 'event'],
+            ['Tutor', 'tutor'],
           ].map(([label, value]) => (
             <button
               type="button"
@@ -100,7 +100,7 @@ export default function Hero({ onSearch, activeQuery = '' }) {
         <div className="gs-orbit gs-orbit-one" />
         <div className="gs-orbit gs-orbit-two" />
         <span>✦</span>
-        <p>Your next great<br />collaboration starts here.</p>
+        <p>Your next gig<br />is one search away.</p>
       </div>
 
       <Link className="gs-hero-bottom-link" to="/signup?intent=freelancer">

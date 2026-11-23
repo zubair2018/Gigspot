@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import ApplyPanel from '../components/ApplyPanel'
+import ReportButton from '../components/ReportButton'
+import { formatPay } from '../shared/format'
 import { useAuth } from '../context/AuthContext'
 import { useSavedListings } from '../context/SavedListingsContext'
 import {
@@ -9,14 +12,22 @@ import {
   incrementJobViews,
   incrementSkillViews,
 } from '../firebase/db'
-import { JOB_STATUS, SKILL_STATUS } from '../shared/constants'
+import {
+  CATEGORY_ICONS,
+  GIG_TYPES,
+  JOB_STATUS,
+  SKILL_STATUS,
+  WORK_MODES,
+  normalizeCategory,
+} from '../shared/constants'
 
-const BADGE = {
-  Tech: 'bg-emerald-50 text-emerald-800',
-  Design: 'bg-purple-50 text-purple-800',
-  Local: 'bg-amber-50 text-amber-800',
-  Content: 'bg-pink-50 text-pink-800',
-  Education: 'bg-blue-50 text-blue-800',
+const BADGE = 'bg-emerald-50 text-emerald-800'
+
+function formatDeadline(value) {
+  const date = value?.toDate ? value.toDate() : null
+  return date
+    ? date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+    : ''
 }
 
 function safePortfolioUrl(value) {
@@ -308,11 +319,29 @@ export default function JobDetail() {
                 <div className="flex items-center gap-2 mb-3 flex-wrap">
                   <span
                     className={`text-[10px] font-semibold uppercase tracking-wide px-2.5 py-1 rounded-full ${
-                      BADGE[listing.category] || ''
+                      BADGE
                     }`}
                   >
-                    {listing.category}
+                    {CATEGORY_ICONS[normalizeCategory(listing.category)] || ''} {normalizeCategory(listing.category)}
                   </span>
+
+                  {listing.urgent && (
+                    <span
+                      className="text-[10px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full"
+                      style={{ background: '#fff1d6', color: '#a15c00' }}
+                    >
+                      ⚡ Urgent
+                    </span>
+                  )}
+
+                  {!isSkill && listing.gigType && GIG_TYPES[listing.gigType] && (
+                    <span
+                      className="text-[10px] font-semibold uppercase tracking-wide px-2.5 py-1 rounded-full"
+                      style={{ background: 'rgba(246,233,208,0.15)', color: 'rgba(246,233,208,0.85)' }}
+                    >
+                      {GIG_TYPES[listing.gigType]}
+                    </span>
+                  )}
 
                   <span
                     className="text-[10px] font-semibold uppercase tracking-wide px-2.5 py-1 rounded-full"
@@ -420,7 +449,13 @@ export default function JobDetail() {
                   className="text-sm font-medium"
                   style={{ color: 'var(--forest)' }}
                 >
-                  {listing.postedBy?.name || 'Gigspot member'}
+                  {listing.postedBy?.uid ? (
+                    <Link to={`/u/${listing.postedBy.uid}`} className="underline">
+                      {listing.postedBy?.name || 'Gigspot member'}
+                    </Link>
+                  ) : (
+                    listing.postedBy?.name || 'Gigspot member'
+                  )}
                 </p>
 
                 <p className="text-xs" style={{ color: 'var(--muted)' }}>
@@ -466,14 +501,19 @@ export default function JobDetail() {
               </section>
             )}
 
-            {isSkill && (
-              <section className="mb-5">
-                <p className="label mb-2">Work arrangement</p>
-                <p className="text-sm capitalize" style={{ color: 'var(--text)' }}>
-                  {listing.availability || 'Not specified'}
-                </p>
-              </section>
-            )}
+            <section className="mb-5">
+              <p className="label mb-2">Details</p>
+              <dl className="mk-facts">
+                {listing.subcategory && (<><dt>Kind of work</dt><dd>{listing.subcategory}</dd></>)}
+                <dt>Location</dt><dd>{listing.location}</dd>
+                <dt>Work mode</dt><dd>{WORK_MODES[listing.availability] || 'Not specified'}</dd>
+                {!isSkill && listing.gigType && (<><dt>Gig type</dt><dd>{GIG_TYPES[listing.gigType]}</dd></>)}
+                {!isSkill && listing.deadline && (<><dt>Date / deadline</dt><dd>{formatDeadline(listing.deadline)}</dd></>)}
+                {!isSkill && listing.duration && (<><dt>Duration</dt><dd>{listing.duration}</dd></>)}
+                {!isSkill && (<><dt>Pay</dt><dd>{listing.budgetType === 'unpaid' ? 'Unpaid / volunteer' : listing.budgetType === 'negotiable' ? 'Negotiable' : listing.budgetType === 'hourly' ? 'Hourly' : 'Fixed'}</dd></>)}
+                {!isSkill && (<><dt>Applicants</dt><dd>{Number(listing.applicantsCount || 0)}</dd></>)}
+              </dl>
+            </section>
 
             {isSkill && listing.portfolio?.length > 0 && (
               <section className="mb-5">
@@ -514,18 +554,16 @@ export default function JobDetail() {
                   color: 'var(--cream)',
                 }}
               >
-                ₹{Number(listing.payMin).toLocaleString()} – ₹
-                {Number(listing.payMax).toLocaleString()}
+                {formatPay(listing)}
 
-                <span
-                  className="text-sm font-normal ml-1.5"
-                  style={{
-                    color: 'rgba(246,233,208,0.52)',
-                    fontFamily: '"DM Sans", sans-serif',
-                  }}
-                >
-                  {listing.payType}
-                </span>
+                {listing.budgetType === 'unpaid' && (
+                  <span
+                    className="text-xs font-bold ml-2 px-2 py-0.5 rounded-full"
+                    style={{ background: '#fff1cc', color: '#7a4b00', fontFamily: '"DM Sans", sans-serif' }}
+                  >
+                    UNPAID
+                  </span>
+                )}
               </p>
             </section>
 
@@ -539,9 +577,20 @@ export default function JobDetail() {
                     Edit listing
                   </button>
                 )}
+
+                {!isSkill && (
+                  <button
+                    onClick={() => navigate(`/gig/${listing.id}/applicants`)}
+                    className="btn-primary w-full py-3"
+                  >
+                    View applicants →
+                  </button>
+                )}
               </div>
             ) : (
               <div>
+                {!isSkill && publicListing && <ApplyPanel gig={listing} user={user} />}
+
                 <button
                   onClick={handleContact}
                   disabled={contacting || signingIn}
@@ -572,6 +621,17 @@ export default function JobDetail() {
                   >
                     Sign in and verify your email to message or save this listing.
                   </p>
+                )}
+
+                {listing.postedBy?.uid && (
+                  <div className="text-center mt-3">
+                    <ReportButton
+                      targetType={isSkill ? 'service' : 'gig'}
+                      targetId={listing.id}
+                      targetOwnerUid={listing.postedBy.uid}
+                      targetTitle={listing.title}
+                    />
+                  </div>
                 )}
               </div>
             )}

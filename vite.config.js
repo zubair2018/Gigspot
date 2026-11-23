@@ -6,21 +6,13 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        // Big libraries get their own files: browsers cache them separately,
+        // so they are not re-downloaded every time the app code changes.
         manualChunks(id) {
-          if (
-            id.includes('/node_modules/@firebase/') ||
-            id.includes('/node_modules/firebase/')
-          ) {
-            return 'firebase-vendor'
-          }
-
-          if (
-            id.includes('/node_modules/react/') ||
-            id.includes('/node_modules/react-dom/') ||
-            id.includes('/node_modules/scheduler/')
-          ) {
-            return 'react-vendor'
-          }
+          if (!id.includes('node_modules')) return undefined
+          if (id.includes('firebase') || id.includes('@firebase')) return 'firebase'
+          if (id.includes('react-router') || id.includes('react-dom') || id.includes('/react/')) return 'react'
+          return undefined
         },
       },
     },

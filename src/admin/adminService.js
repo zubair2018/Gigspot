@@ -16,13 +16,21 @@ import {
 } from 'firebase/firestore'
 import { sendPasswordResetEmail } from 'firebase/auth'
 import { auth, db } from '../firebase/config'
-import { CATEGORIES } from '../shared/constants'
+import { CATEGORIES, LEGACY_CATEGORY_MAP } from '../shared/constants'
 
 // All admin operations talk to Firestore directly. Security is enforced by
 // firestore.rules (isAdmin() = custom claim OR admins/{uid} document).
 
 const mapDocs = snapshot => snapshot.docs.map(d => ({ id: d.id, ...d.data() }))
 const count = async q => (await getCountFromServer(q)).data().count
+
+// New category name + any old names that map to it (listings made before the restructure).
+const categoryAliases = name => [
+  name,
+  ...Object.entries(LEGACY_CATEGORY_MAP).filter(([, mapped]) => mapped === name).map(([old]) => old),
+]
+const countCategory = async (ref, name) =>
+  (await Promise.all(categoryAliases(name).map(alias => count(query(ref, where('category', '==', alias)))))).reduce((a, b) => a + b, 0)
 const colRef = name => collection(db, name)
 
 // ───────────── dashboard ─────────────
@@ -34,7 +42,7 @@ export async function getOverview() {
   const [
     jobsTotal, jobsLive, jobsSuspended,
     skillsTotal, skillsPending, skillsLive, skillsRejected, skillsSuspended,
-    usersTotal, usersBanned,
+    usersTotal, usersBanned, verificationPending, reportsOpen,
     jobsByCategory, skillsByCategory,
     recentUsersSnap, pendingSnap, auditSnap,
   ] = await Promise.all([
@@ -48,8 +56,10 @@ export async function getOverview() {
     count(query(skills, where('status', '==', 'suspended'))),
     count(query(users)),
     count(query(users, where('banned', '==', true))),
-    Promise.all(CATEGORIES.map(c => count(query(jobs, where('category', '==', c))))),
-    Promise.all(CATEGORIES.map(c => count(query(skills, where('category', '==', c))))),
+    count(query(colRef('profiles'), where('verificationStatus', '==', 'pending'))),
+    count(query(colRef('reports'), where('status', '==', 'open'))),
+    Promise.all(CATEGORIES.map(c => countCategory(jobs, c))),
+    Promise.all(CATEGORIES.map(c => countCategory(skills, c))),
     getDocs(query(users, orderBy('createdAt', 'desc'), limit(300))),
     getDocs(query(skills, where('status', '==', 'pending_review'), orderBy('createdAt', 'desc'), limit(6))),
     getDocs(query(colRef('adminAudit'), orderBy('createdAt', 'desc'), limit(8))),
@@ -59,6 +69,8 @@ export async function getOverview() {
     jobs: { total: jobsTotal, live: jobsLive, suspended: jobsSuspended },
     skills: { total: skillsTotal, pending: skillsPending, live: skillsLive, rejected: skillsRejected, suspended: skillsSuspended },
     users: { total: usersTotal, banned: usersBanned },
+    verificationPending,
+    reportsOpen,
     categories: CATEGORIES.map((name, i) => ({ name, jobs: jobsByCategory[i], skills: skillsByCategory[i] })),
     recentUsers: mapDocs(recentUsersSnap),
     pending: mapDocs(pendingSnap),
@@ -262,4 +274,85 @@ export async function getAdminPrefs(uid) {
 
 export function saveAdminPrefs(uid, prefs) {
   return setDoc(doc(db, 'adminPrefs', uid), { ...prefs, updatedAt: serverTimestamp() })
+}
+
+
+// ───────────── verification workflow ─────────────
+export async function listVerificationRequests(status = 'pending') {
+  const snapshot = await getDocs(
+    query(colRef('profiles'), where('verificationStatus', '==', status), limit(100)),
+  )
+  return mapDocs(snapshot)
+}
+
+// Approve or decline a verification request (individual or business profile).
+export async function decideVerification(profile, approve, note = '') {
+  const actor = auth.currentUser
+  if (!approve && !note.trim()) throw new Error('A short reason is required to decline.')
+
+  const batch = writeBatch(db)
+  batch.update(doc(db, 'profiles', profile.id), {
+    verificationStatus: approve ? 'verified' : 'rejected',
+  })
+  audit(batch, actor, {
+    action: approve ? 'verification_approved' : 'verification_declined',
+    targetUid: profile.id,
+    targetEmail: profile.name || '',
+    reason: note.trim(),
+  })
+  await batch.commit()
+}
+
+export async function revokeVerification(profile, note = '') {
+  const batch = writeBatch(db)
+  batch.update(doc(db, 'profiles', profile.id), { verificationStatus: 'none' })
+  audit(batch, auth.currentUser, {
+    action: 'verification_revoked',
+    targetUid: profile.id,
+    targetEmail: profile.name || '',
+    reason: note.trim(),
+  })
+  await batch.commit()
+}
+
+// ───────────── reports ─────────────
+export async function listReports(status = 'open') {
+  const constraints = []
+  if (status !== 'all') constraints.push(where('status', '==', status))
+  constraints.push(orderBy('createdAt', 'desc'), limit(100))
+  const snapshot = await getDocs(query(colRef('reports'), ...constraints))
+  return mapDocs(snapshot)
+}
+
+export async function resolveReport(report, resolution, note = '') {
+  const actor = auth.currentUser
+  const batch = writeBatch(db)
+  batch.update(doc(db, 'reports', report.id), {
+    status: 'resolved',
+    resolution: `${resolution}${note.trim() ? `: ${note.trim()}` : ''}`.slice(0, 300),
+    resolvedBy: actor.uid,
+    resolvedAt: serverTimestamp(),
+  })
+  audit(batch, actor, {
+    action: `report_${resolution}`,
+    targetUid: report.targetOwnerUid || '',
+    listingId: report.targetType === 'user' ? '' : report.targetId,
+    listingTitle: report.targetTitle || '',
+    reason: note.trim(),
+  })
+  await batch.commit()
+}
+
+// Shortcuts used from the report drawer.
+export async function suspendReportedListing(report, reason) {
+  const collectionName = report.targetType === 'service' ? 'skills' : 'jobs'
+  const snapshot = await getDoc(doc(db, collectionName, report.targetId))
+  if (!snapshot.exists()) throw new Error('That listing no longer exists.')
+  await moderateListings(collectionName, [{ id: snapshot.id, ...snapshot.data() }], 'suspend', reason)
+}
+
+export async function banReportedUser(report, reason) {
+  const snapshot = await getDoc(doc(db, 'users', report.targetOwnerUid))
+  if (!snapshot.exists()) throw new Error('That user has no account record yet.')
+  await setUserBanned({ id: snapshot.id, ...snapshot.data() }, true, reason)
 }

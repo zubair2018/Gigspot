@@ -2,16 +2,9 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { createSkill } from '../firebase/db'
-import {
-  parsePortfolio,
-  parseTags,
-  validateListing,
-} from '../shared/validation'
-import {
-  AuthRequiredCard,
-  ErrorBox,
-  ListingForm,
-} from './PostJob'
+import { emptyListingForm, listingPayload } from '../shared/listingform'
+import { validateListing } from '../shared/validation'
+import { AuthRequiredCard, ErrorBox, ListingForm } from './PostJob'
 
 export default function PostSkill() {
   const { user, signInWithGoogle, signingIn } = useAuth()
@@ -19,25 +12,15 @@ export default function PostSkill() {
 
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-
-  const [form, setForm] = useState({
-    title: '',
-    category: 'Tech',
-    location: '',
-    description: '',
-    payMin: '',
-    payMax: '',
-    payType: '/project',
-    tags: '',
-    availability: 'remote',
-    portfolioText: '',
-  })
+  const [form, setForm] = useState(emptyListingForm('skill'))
 
   function set(field, value) {
-    setForm(previous => ({
-      ...previous,
-      [field]: value,
-    }))
+    setForm(previous => {
+      const next = { ...previous, [field]: value }
+      if (field === 'category') next.subcategory = ''
+      if (field === 'district') next.town = ''
+      return next
+    })
   }
 
   async function handleSubmit(event) {
@@ -45,7 +28,6 @@ export default function PostSkill() {
     setError('')
 
     const validationError = validateListing(form, 'skill')
-
     if (validationError) {
       setError(validationError)
       return
@@ -59,26 +41,11 @@ export default function PostSkill() {
     setSubmitting(true)
 
     try {
-      const skillId = await createSkill(
-        {
-          title: form.title.trim(),
-          category: form.category,
-          location: form.location.trim(),
-          description: form.description.trim(),
-          payMin: Number(form.payMin),
-          payMax: Number(form.payMax),
-          payType: form.payType,
-          tags: parseTags(form.tags),
-          availability: form.availability,
-          portfolio: parsePortfolio(form.portfolioText),
-        },
-        user
-      )
-
+      const skillId = await createSkill(listingPayload(form, 'skill'), user)
       navigate(`/job/${skillId}`)
     } catch (error) {
-      console.error('Skill creation error:', error)
-      setError('Unable to create your skill profile. Please try again.')
+      console.error('Service creation error:', error)
+      setError('Unable to create your service. Please try again.')
     } finally {
       setSubmitting(false)
     }

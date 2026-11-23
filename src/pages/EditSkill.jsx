@@ -1,19 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import {
-  getSkill,
-  updateSkill,
-} from '../firebase/db'
-import {
-  parsePortfolio,
-  parseTags,
-  validateListing,
-} from '../shared/validation'
-import {
-  EditLayout,
-  LoadingScreen,
-} from '../pages/EditJob'
+import { getSkill, updateSkill } from '../firebase/db'
+import { formFromListing, listingPayload } from '../shared/listingform'
+import { validateListing } from '../shared/validation'
+import { EditLayout, LoadingScreen } from './EditJob'
 
 export default function EditSkill() {
   const { id } = useParams()
@@ -23,19 +14,7 @@ export default function EditSkill() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-
-  const [form, setForm] = useState({
-    title: '',
-    category: 'Tech',
-    location: '',
-    description: '',
-    payMin: '',
-    payMax: '',
-    payType: '/project',
-    tags: '',
-    availability: 'remote',
-    portfolioText: '',
-  })
+  const [form, setForm] = useState(null)
 
   useEffect(() => {
     async function loadSkill() {
@@ -49,23 +28,10 @@ export default function EditSkill() {
           return
         }
 
-        setForm({
-          title: skill.title || '',
-          category: skill.category || 'Tech',
-          location: skill.location || '',
-          description: skill.description || '',
-          payMin: skill.payMin ?? '',
-          payMax: skill.payMax ?? '',
-          payType: skill.payType || '/project',
-          tags: (skill.tags || []).join(', '),
-          availability: skill.availability || 'remote',
-          portfolioText: (skill.portfolio || [])
-            .map(link => `${link.label || ''}${link.label ? ' | ' : ''}${link.url || ''}`)
-            .join('\n'),
-        })
+        setForm(formFromListing(skill, 'skill'))
       } catch (error) {
-        console.error('Skill edit load error:', error)
-        setError('Unable to load skill details.')
+        console.error('Service edit load error:', error)
+        setError('Unable to load service details.')
       } finally {
         setLoading(false)
       }
@@ -75,10 +41,12 @@ export default function EditSkill() {
   }, [id, user, navigate])
 
   function set(field, value) {
-    setForm(previous => ({
-      ...previous,
-      [field]: value,
-    }))
+    setForm(previous => {
+      const next = { ...previous, [field]: value }
+      if (field === 'category') next.subcategory = ''
+      if (field === 'district') next.town = ''
+      return next
+    })
   }
 
   async function handleSubmit(event) {
@@ -86,7 +54,6 @@ export default function EditSkill() {
     setError('')
 
     const validationError = validateListing(form, 'skill')
-
     if (validationError) {
       setError(validationError)
       return
@@ -95,36 +62,22 @@ export default function EditSkill() {
     setSaving(true)
 
     try {
-      await updateSkill(id, {
-        title: form.title.trim(),
-        category: form.category,
-        location: form.location.trim(),
-        description: form.description.trim(),
-        payMin: Number(form.payMin),
-        payMax: Number(form.payMax),
-        payType: form.payType,
-        tags: parseTags(form.tags),
-        availability: form.availability,
-        portfolio: parsePortfolio(form.portfolioText),
-      })
-
+      await updateSkill(id, listingPayload(form, 'skill'))
       navigate(`/job/${id}`)
     } catch (error) {
-      console.error('Skill update error:', error)
-      setError('Unable to update skill. Please try again.')
+      console.error('Service update error:', error)
+      setError('Unable to update service. Please try again.')
     } finally {
       setSaving(false)
     }
   }
 
-  if (loading) {
-    return <LoadingScreen />
-  }
+  if (loading || !form) return <LoadingScreen />
 
   return (
     <EditLayout
-      title="Edit Skill"
-      subtitle="Update your skill profile details."
+      title="Edit Service"
+      subtitle="Update your service details."
       form={form}
       set={set}
       type="skill"

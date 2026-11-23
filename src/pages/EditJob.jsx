@@ -1,18 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import {
-  getJob,
-  updateJob,
-} from '../firebase/db'
-import {
-  parseTags,
-  validateListing,
-} from '../shared/validation'
-import {
-  ErrorBox,
-  ListingForm,
-} from './PostJob'
+import { getJob, updateJob } from '../firebase/db'
+import { formFromListing, listingPayload } from '../shared/listingform'
+import { validateListing } from '../shared/validation'
+import { ErrorBox, ListingForm } from './PostJob'
 
 export default function EditJob() {
   const { id } = useParams()
@@ -22,19 +14,7 @@ export default function EditJob() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-
-  const [form, setForm] = useState({
-    title: '',
-    category: 'Tech',
-    location: '',
-    description: '',
-    payMin: '',
-    payMax: '',
-    payType: '/project',
-    tags: '',
-    availability: 'remote',
-    portfolio: [],
-  })
+  const [form, setForm] = useState(null)
 
   useEffect(() => {
     async function loadJob() {
@@ -48,21 +28,10 @@ export default function EditJob() {
           return
         }
 
-        setForm({
-          title: job.title || '',
-          category: job.category || 'Tech',
-          location: job.location || '',
-          description: job.description || '',
-          payMin: job.payMin ?? '',
-          payMax: job.payMax ?? '',
-          payType: job.payType || '/project',
-          tags: (job.tags || []).join(', '),
-          availability: job.availability || 'remote',
-          portfolio: Array.isArray(job.portfolio) ? job.portfolio : [],
-        })
+        setForm(formFromListing(job, 'job'))
       } catch (error) {
-        console.error('Job edit load error:', error)
-        setError('Unable to load job details.')
+        console.error('Gig edit load error:', error)
+        setError('Unable to load gig details.')
       } finally {
         setLoading(false)
       }
@@ -72,10 +41,13 @@ export default function EditJob() {
   }, [id, user, navigate])
 
   function set(field, value) {
-    setForm(previous => ({
-      ...previous,
-      [field]: value,
-    }))
+    setForm(previous => {
+      const next = { ...previous, [field]: value }
+      if (field === 'category') next.subcategory = ''
+      if (field === 'district') next.town = ''
+      if (field === 'gigType' && value === 'remote') next.availability = 'remote'
+      return next
+    })
   }
 
   async function handleSubmit(event) {
@@ -83,7 +55,6 @@ export default function EditJob() {
     setError('')
 
     const validationError = validateListing(form, 'job')
-
     if (validationError) {
       setError(validationError)
       return
@@ -92,36 +63,24 @@ export default function EditJob() {
     setSaving(true)
 
     try {
-      await updateJob(id, {
-        title: form.title.trim(),
-        category: form.category,
-        location: form.location.trim(),
-        description: form.description.trim(),
-        payMin: Number(form.payMin),
-        payMax: Number(form.payMax),
-        payType: form.payType,
-        tags: parseTags(form.tags),
-        availability: form.availability,
-        portfolio: form.portfolio,
-      })
-
+      await updateJob(id, listingPayload(form, 'job'))
       navigate(`/job/${id}`)
     } catch (error) {
-      console.error('Job update error:', error)
-      setError('Unable to update job. Please try again.')
+      console.error('Gig update error:', error)
+      setError('Unable to update gig. Please try again.')
     } finally {
       setSaving(false)
     }
   }
 
-  if (loading) {
-    return <LoadingScreen />
+  if (loading || !form) {
+    return error ? <EditLayoutError message={error} /> : <LoadingScreen />
   }
 
   return (
     <EditLayout
-      title="Edit Job"
-      subtitle="Update your job listing details."
+      title="Edit Gig"
+      subtitle="Update your gig details."
       form={form}
       set={set}
       type="job"
@@ -130,6 +89,14 @@ export default function EditJob() {
       onSubmit={handleSubmit}
       onCancel={() => navigate(-1)}
     />
+  )
+}
+
+function EditLayoutError({ message }) {
+  return (
+    <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--cream)' }}>
+      <ErrorBox message={message} />
+    </div>
   )
 }
 

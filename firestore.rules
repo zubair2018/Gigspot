@@ -44,7 +44,24 @@ service cloud.firestore {
     }
 
     function validCategory(category) {
-      return category in ['Tech', 'Design', 'Local', 'Content', 'Education'];
+      return category in [
+        'Technology', 'Design & Creative', 'Video & Photography', 'Marketing',
+        'Events', 'Education', 'Business Support', 'Local Services'
+      ];
+    }
+
+    function validDistrict(district) {
+      return district in [
+        'Remote / Anywhere',
+        'Srinagar', 'Budgam', 'Baramulla', 'Bandipora', 'Ganderbal',
+        'Anantnag', 'Kulgam', 'Pulwama', 'Shopian', 'Kupwara',
+        'Jammu', 'Samba', 'Kathua', 'Udhampur', 'Reasi',
+        'Rajouri', 'Poonch', 'Doda', 'Kishtwar', 'Ramban'
+      ];
+    }
+
+    function validGigType(gigType) {
+      return gigType in ['one-day', 'weekend', 'short-term', 'part-time', 'freelance', 'remote'];
     }
 
     function validPayType(payType) {
@@ -110,6 +127,85 @@ service cloud.firestore {
         && data.lastLoginAt == request.time;
     }
 
+    function validSkills(data) {
+      return data.skills is list
+        && data.skills.size() <= 10
+        && (data.skills.size() < 1 || data.skills[0] is string && data.skills[0].size() <= 40)
+        && (data.skills.size() < 2 || data.skills[1] is string && data.skills[1].size() <= 40)
+        && (data.skills.size() < 3 || data.skills[2] is string && data.skills[2].size() <= 40)
+        && (data.skills.size() < 4 || data.skills[3] is string && data.skills[3].size() <= 40)
+        && (data.skills.size() < 5 || data.skills[4] is string && data.skills[4].size() <= 40)
+        && (data.skills.size() < 6 || data.skills[5] is string && data.skills[5].size() <= 40)
+        && (data.skills.size() < 7 || data.skills[6] is string && data.skills[6].size() <= 40)
+        && (data.skills.size() < 8 || data.skills[7] is string && data.skills[7].size() <= 40)
+        && (data.skills.size() < 9 || data.skills[8] is string && data.skills[8].size() <= 40)
+        && (data.skills.size() < 10 || data.skills[9] is string && data.skills[9].size() <= 40);
+    }
+
+    function validProfileContent(data, uid) {
+      return data.uid == uid
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 60
+        && data.photo is string
+        && data.photo.size() <= 2048
+        && data.headline is string
+        && data.headline.size() <= 80
+        && data.bio is string
+        && data.bio.size() <= 600
+        && data.profileType in ['individual', 'business']
+        && data.businessName is string
+        && data.businessName.size() <= 80
+        && (data.profileType == 'individual' || data.businessName.size() >= 2)
+        && validDistrict(data.district)
+        && data.town is string
+        && data.town.size() <= 60
+        && validSkills(data)
+        && validAvailability(data.workMode)
+        && data.availabilityStatus in ['available', 'busy', 'hiring', 'away']
+        && data.accountFocus in ['both', 'work', 'hire']
+        && validPortfolio(data)
+        && data.listed is bool
+        && data.verificationNote is string
+        && data.verificationNote.size() <= 300
+        && data.updatedAt == request.time;
+    }
+
+    function validJobExtras(data) {
+      return validGigType(data.gigType)
+        && data.urgent is bool
+        && (data.deadline == null || data.deadline is timestamp)
+        && data.budgetType in ['fixed', 'hourly', 'negotiable', 'unpaid']
+        && (data.budgetType in ['fixed', 'hourly'] || (data.payMin == 0 && data.payMax == 0))
+        && (data.budgetType != 'hourly' || data.payType == '/hour')
+        && data.duration is string
+        && data.duration.size() <= 40;
+    }
+
+    // True when the person named in ownerUid has blocked the signed-in user.
+    function blockedBy(ownerUid) {
+      return exists(/databases/$(database)/documents/users/$(ownerUid)/blocked/$(request.auth.uid));
+    }
+
+    // True when either participant has blocked the other.
+    function blockedEither(firstUid, secondUid) {
+      return exists(/databases/$(database)/documents/users/$(firstUid)/blocked/$(secondUid))
+        || exists(/databases/$(database)/documents/users/$(secondUid)/blocked/$(firstUid));
+    }
+
+    function chatIsBlocked(chatData) {
+      return chatData.participants.size() == 2
+        && blockedEither(chatData.participants[0], chatData.participants[1]);
+    }
+
+    // Anti-spam: a new listing must be written together with users/{uid}/meta/limits
+    // (lastListingAt == now) and at least 30 seconds after the previous listing.
+    function listingRateOk() {
+      return getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/meta/limits).data.lastListingAt == request.time
+        && (!exists(/databases/$(database)/documents/users/$(request.auth.uid)/meta/limits)
+          || request.time > get(/databases/$(database)/documents/users/$(request.auth.uid)/meta/limits).data.lastListingAt + duration.value(30, 's'));
+    }
+
     function validListingContent(data) {
       return data.title is string
         && data.title.size() >= 5
@@ -121,6 +217,12 @@ service cloud.firestore {
         && data.location.size() >= 2
         && data.location.size() <= 80
         && validCategory(data.category)
+        && validDistrict(data.district)
+        && data.town is string
+        && data.town.size() <= 60
+        && data.subcategory is string
+        && data.subcategory.size() >= 2
+        && data.subcategory.size() <= 60
         && validPayType(data.payType)
         && data.payMin is number
         && data.payMax is number
@@ -186,6 +288,28 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
 
+      // Rate-limit marker used by listingRateOk().
+      match /meta/{docId} {
+        allow read: if signedIn() && request.auth.uid == userId;
+        allow create, update: if signedIn()
+          && request.auth.uid == userId
+          && docId == 'limits'
+          && request.resource.data.keys().hasOnly(['lastListingAt'])
+          && request.resource.data.lastListingAt == request.time;
+      }
+
+      // People this user has blocked.
+      match /blocked/{blockedUid} {
+        allow read: if signedIn() && request.auth.uid == userId;
+        allow create: if signedIn()
+          && request.auth.uid == userId
+          && blockedUid != userId
+          && request.resource.data.keys().hasOnly(['blockedUid', 'createdAt'])
+          && request.resource.data.blockedUid == blockedUid
+          && request.resource.data.createdAt == request.time;
+        allow delete: if signedIn() && request.auth.uid == userId;
+      }
+
       match /savedListings/{savedId} {
         allow read: if signedIn() && request.auth.uid == userId;
 
@@ -226,13 +350,18 @@ service cloud.firestore {
         && request.resource.data.featured == false
         && request.resource.data.featuredUntil == null
         && request.resource.data.views == 0
+        && request.resource.data.applicantsCount == 0
+        && listingRateOk()
         && request.resource.data.keys().hasOnly([
           'title', 'category', 'location', 'description', 'payMin', 'payMax',
           'payType', 'tags', 'availability', 'portfolio', 'type',
+          'district', 'town', 'subcategory', 'gigType', 'urgent', 'deadline',
+          'budgetType', 'duration', 'applicantsCount',
           'postedBy', 'status', 'publishedAt', 'featured', 'featuredUntil',
           'views', 'createdAt', 'updatedAt'
         ])
-        && validListingContent(request.resource.data);
+        && validListingContent(request.resource.data)
+        && validJobExtras(request.resource.data);
 
       // Admin: full moderation control (status, featured, notes …).
       allow update: if isAdmin();
@@ -243,9 +372,11 @@ service cloud.firestore {
         && resource.data.status in ['published', 'paused', 'closed']
         && request.resource.data.status == resource.data.status
         && validListingContent(request.resource.data)
+        && validJobExtras(request.resource.data)
         && hasOnlyChanged([
           'title', 'category', 'location', 'description', 'payMin', 'payMax',
-          'payType', 'tags', 'availability', 'portfolio', 'updatedAt'
+          'payType', 'tags', 'availability', 'portfolio', 'district', 'town',
+          'subcategory', 'gigType', 'urgent', 'deadline', 'budgetType', 'duration', 'updatedAt'
         ]);
 
       allow update: if canPublish()
@@ -278,6 +409,15 @@ service cloud.firestore {
         && hasOnlyChanged(['views'])
         && request.resource.data.views is number
         && request.resource.data.views >= resource.data.views;
+
+      // Applicant counter: +1, and ONLY in the same batch that creates the caller's
+      // (new) application, so the public number cannot be inflated.
+      allow update: if canPublish()
+        && resource.data.status == 'published'
+        && hasOnlyChanged(['applicantsCount'])
+        && request.resource.data.applicantsCount == resource.data.get('applicantsCount', 0) + 1
+        && !exists(/databases/$(database)/documents/applications/$(jobId + '_' + request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/applications/$(jobId + '_' + request.auth.uid));
     }
 
     // ───────────────────────── skills (services) ─────────────────────────
@@ -301,9 +441,11 @@ service cloud.firestore {
         && request.resource.data.featured == false
         && request.resource.data.featuredUntil == null
         && request.resource.data.views == 0
+        && listingRateOk()
         && request.resource.data.keys().hasOnly([
           'title', 'category', 'location', 'description', 'payMin', 'payMax',
           'payType', 'tags', 'availability', 'portfolio', 'type',
+          'district', 'town', 'subcategory',
           'postedBy', 'status', 'rejectionReason', 'isVerified', 'verifiedUntil',
           'verificationPlan', 'verificationPaymentId', 'featured',
           'featuredUntil', 'views', 'createdAt', 'updatedAt'
@@ -322,8 +464,8 @@ service cloud.firestore {
         && validListingContent(request.resource.data)
         && hasOnlyChanged([
           'title', 'category', 'location', 'description', 'payMin', 'payMax',
-          'payType', 'tags', 'availability', 'portfolio', 'status',
-          'rejectionReason', 'updatedAt'
+          'payType', 'tags', 'availability', 'portfolio', 'district', 'town',
+          'subcategory', 'status', 'rejectionReason', 'updatedAt'
         ]);
 
       allow update: if isOwner()
@@ -346,6 +488,287 @@ service cloud.firestore {
         && hasOnlyChanged(['views'])
         && request.resource.data.views is number
         && request.resource.data.views >= resource.data.views;
+    }
+
+    // ───────────── public profiles (talent directory) ─────────────
+    // Only public information lives here. A profile is visible to everyone
+    // when its owner switches "List me in the talent directory" on.
+    match /profiles/{profileId} {
+      allow read: if resource.data.listed == true
+        || (signedIn() && request.auth.uid == profileId)
+        || isAdmin();
+
+      allow create: if canPublish()
+        && request.auth.uid == profileId
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.verificationStatus in ['none', 'pending']
+        && request.resource.data.keys().hasOnly([
+          'uid', 'name', 'photo', 'headline', 'bio', 'profileType',
+          'businessName', 'district', 'town', 'skills', 'workMode',
+          'availabilityStatus', 'accountFocus', 'portfolio', 'listed',
+          'verificationStatus', 'verificationNote',
+          'createdAt', 'updatedAt'
+        ])
+        && validProfileContent(request.resource.data, profileId);
+
+      // Owners can request verification, but only an admin can grant it.
+      allow update: if canPublish()
+        && request.auth.uid == profileId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (request.resource.data.verificationStatus == resource.data.get('verificationStatus', 'none')
+          || (resource.data.get('verificationStatus', 'none') in ['none', 'rejected']
+            && request.resource.data.verificationStatus == 'pending'))
+        && request.resource.data.keys().hasOnly([
+          'uid', 'name', 'photo', 'headline', 'bio', 'profileType',
+          'businessName', 'district', 'town', 'skills', 'workMode',
+          'availabilityStatus', 'accountFocus', 'portfolio', 'listed',
+          'verificationStatus', 'verificationNote',
+          'createdAt', 'updatedAt'
+        ])
+        && validProfileContent(request.resource.data, profileId);
+
+      allow update, delete: if isAdmin();
+      allow delete: if signedIn() && request.auth.uid == profileId;
+    }
+
+    // ───────────── applications ─────────────
+    // Document ID = gigId_applicantUid, so nobody can apply twice to the same gig.
+    match /applications/{applicationId} {
+      allow read: if signedIn()
+        && (resource.data.applicantUid == request.auth.uid
+          || resource.data.gigOwnerUid == request.auth.uid
+          || isAdmin());
+
+      allow create: if canPublish()
+        && request.resource.data.applicantUid == request.auth.uid
+        && applicationId == request.resource.data.gigId + '_' + request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'gigId', 'gigTitle', 'gigOwnerUid', 'applicantUid', 'applicantName',
+          'applicantPhoto', 'applicantHeadline', 'proposal', 'expectedPrice',
+          'availabilityNote', 'chatId', 'status', 'createdAt', 'updatedAt'
+        ])
+        && !blockedBy(request.resource.data.gigOwnerUid)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && !blockedEither(request.auth.uid, request.resource.data.gigOwnerUid)
+        && request.resource.data.proposal is string
+        && request.resource.data.proposal.size() >= 20
+        && request.resource.data.proposal.size() <= 1000
+        && request.resource.data.expectedPrice is number
+        && request.resource.data.expectedPrice >= 0
+        && request.resource.data.expectedPrice <= 1000000000
+        && request.resource.data.availabilityNote is string
+        && request.resource.data.availabilityNote.size() <= 200
+        && request.resource.data.chatId is string
+        && request.resource.data.chatId.size() <= 400
+        && request.resource.data.applicantName is string
+        && request.resource.data.applicantName.size() <= 80
+        && request.resource.data.applicantPhoto is string
+        && request.resource.data.applicantPhoto.size() <= 2048
+        && request.resource.data.applicantHeadline is string
+        && request.resource.data.applicantHeadline.size() <= 80
+        && exists(/databases/$(database)/documents/jobs/$(request.resource.data.gigId))
+        && get(/databases/$(database)/documents/jobs/$(request.resource.data.gigId)).data.status == 'published'
+        && get(/databases/$(database)/documents/jobs/$(request.resource.data.gigId)).data.postedBy.uid != request.auth.uid
+        && get(/databases/$(database)/documents/jobs/$(request.resource.data.gigId)).data.postedBy.uid == request.resource.data.gigOwnerUid
+        && get(/databases/$(database)/documents/jobs/$(request.resource.data.gigId)).data.title == request.resource.data.gigTitle;
+
+      // The client reviews applicants.
+      allow update: if canPublish()
+        && resource.data.gigOwnerUid == request.auth.uid
+        && resource.data.status in ['pending', 'shortlisted', 'accepted', 'rejected']
+        && hasOnlyChanged(['status', 'updatedAt'])
+        && request.resource.data.status in ['pending', 'shortlisted', 'accepted', 'rejected', 'completed']
+        && (
+          (resource.data.status == 'pending'
+            && request.resource.data.status in ['shortlisted', 'accepted', 'rejected'])
+          ||
+          (resource.data.status == 'shortlisted'
+            && request.resource.data.status in ['accepted', 'rejected'])
+          ||
+          (resource.data.status == 'accepted'
+            && request.resource.data.status == 'completed')
+        )
+        && request.resource.data.updatedAt == request.time;
+
+      // The applicant can withdraw.
+      allow update: if signedIn()
+        && resource.data.applicantUid == request.auth.uid
+        && resource.data.status in ['pending', 'shortlisted']
+        && hasOnlyChanged(['status', 'updatedAt'])
+        && request.resource.data.status == 'withdrawn'
+        && request.resource.data.updatedAt == request.time;
+
+      allow update, delete: if isAdmin();
+    }
+
+    // ───────────── reviews (public, only after a completed gig) ─────────────
+    // Document ID = applicationId_reviewerUid, so each person reviews each gig once.
+    match /reviews/{reviewId} {
+      allow read: if true;
+
+      allow create: if canPublish()
+        && request.resource.data.keys().hasOnly([
+          'applicationId', 'gigId', 'gigTitle', 'reviewerUid', 'revieweeUid',
+          'reviewerName', 'reviewerRole', 'rating', 'comment', 'createdAt'
+        ])
+        && request.resource.data.reviewerUid == request.auth.uid
+        && request.resource.data.revieweeUid != request.auth.uid
+        && reviewId == request.resource.data.applicationId + '_' + request.auth.uid
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.comment is string
+        && request.resource.data.comment.size() <= 600
+        && request.resource.data.reviewerName is string
+        && request.resource.data.reviewerName.size() <= 80
+        && request.resource.data.gigTitle is string
+        && request.resource.data.gigTitle.size() <= 120
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/applications/$(request.resource.data.applicationId))
+        && get(/databases/$(database)/documents/applications/$(request.resource.data.applicationId)).data.status == 'completed'
+        && get(/databases/$(database)/documents/applications/$(request.resource.data.applicationId)).data.gigId == request.resource.data.gigId
+        && (
+          (request.resource.data.reviewerRole == 'client'
+            && get(/databases/$(database)/documents/applications/$(request.resource.data.applicationId)).data.gigOwnerUid == request.auth.uid
+            && get(/databases/$(database)/documents/applications/$(request.resource.data.applicationId)).data.applicantUid == request.resource.data.revieweeUid)
+          ||
+          (request.resource.data.reviewerRole == 'freelancer'
+            && get(/databases/$(database)/documents/applications/$(request.resource.data.applicationId)).data.applicantUid == request.auth.uid
+            && get(/databases/$(database)/documents/applications/$(request.resource.data.applicationId)).data.gigOwnerUid == request.resource.data.revieweeUid)
+        );
+
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ───────────── in-app notifications ─────────────
+    // Each notification must be tied to a real application / invitation, so the
+    // system cannot be used to spam strangers.
+    match /notifications/{notificationId} {
+      allow read: if signedIn() && resource.data.recipientUid == request.auth.uid;
+      allow update: if signedIn()
+        && resource.data.recipientUid == request.auth.uid
+        && hasOnlyChanged(['read'])
+        && request.resource.data.read is bool;
+      allow delete: if signedIn() && resource.data.recipientUid == request.auth.uid;
+
+      allow create: if canPublish()
+        && request.resource.data.keys().hasOnly([
+          'recipientUid', 'actorUid', 'type', 'title', 'body', 'link', 'refId', 'read', 'createdAt'
+        ])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.recipientUid != request.auth.uid
+        && request.resource.data.read == false
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.body is string
+        && request.resource.data.body.size() <= 200
+        && request.resource.data.link is string
+        && request.resource.data.link.matches('^/[A-Za-z0-9/_?=&.-]{0,200}$')
+        && request.resource.data.refId is string
+        && request.resource.data.refId.size() <= 300
+        && (
+          (request.resource.data.type == 'application_received'
+            && notificationId == 'app_' + request.resource.data.refId
+            && !exists(/databases/$(database)/documents/applications/$(request.resource.data.refId))
+            && existsAfter(/databases/$(database)/documents/applications/$(request.resource.data.refId))
+            && getAfter(/databases/$(database)/documents/applications/$(request.resource.data.refId)).data.applicantUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/applications/$(request.resource.data.refId)).data.gigOwnerUid == request.resource.data.recipientUid)
+          ||
+          (request.resource.data.type == 'application_update'
+            && exists(/databases/$(database)/documents/applications/$(request.resource.data.refId))
+            && notificationId == 'upd_' + request.resource.data.refId + '_' + getAfter(/databases/$(database)/documents/applications/$(request.resource.data.refId)).data.status
+            && getAfter(/databases/$(database)/documents/applications/$(request.resource.data.refId)).data.gigOwnerUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/applications/$(request.resource.data.refId)).data.applicantUid == request.resource.data.recipientUid)
+          ||
+          (request.resource.data.type == 'invitation'
+            && notificationId == 'inv_' + request.resource.data.refId
+            && !exists(/databases/$(database)/documents/invitations/$(request.resource.data.refId))
+            && existsAfter(/databases/$(database)/documents/invitations/$(request.resource.data.refId))
+            && getAfter(/databases/$(database)/documents/invitations/$(request.resource.data.refId)).data.fromUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/invitations/$(request.resource.data.refId)).data.toUid == request.resource.data.recipientUid)
+        );
+    }
+
+    // ───────────── QuickHire invitations ─────────────
+    // Document ID = fromUid_toUid_gigId (or "direct"), so one invite per person per gig.
+    match /invitations/{inviteId} {
+      allow read: if signedIn()
+        && (resource.data.fromUid == request.auth.uid
+          || resource.data.toUid == request.auth.uid
+          || isAdmin());
+
+      allow create: if canPublish()
+        && request.resource.data.keys().hasOnly([
+          'fromUid', 'toUid', 'fromName', 'toName', 'title', 'gigId',
+          'message', 'status', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid != request.auth.uid
+        && !blockedEither(request.auth.uid, request.resource.data.toUid)
+        && inviteId == request.auth.uid + '_' + request.resource.data.toUid + '_' + (request.resource.data.gigId == '' ? 'direct' : request.resource.data.gigId)
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 10
+        && request.resource.data.message.size() <= 600
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.fromName is string
+        && request.resource.data.fromName.size() <= 80
+        && request.resource.data.toName is string
+        && request.resource.data.toName.size() <= 80
+        && request.resource.data.gigId is string
+        && request.resource.data.gigId.size() <= 150
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && exists(/databases/$(database)/documents/profiles/$(request.resource.data.toUid))
+        && (request.resource.data.gigId == ''
+          || (exists(/databases/$(database)/documents/jobs/$(request.resource.data.gigId))
+            && get(/databases/$(database)/documents/jobs/$(request.resource.data.gigId)).data.postedBy.uid == request.auth.uid
+            && get(/databases/$(database)/documents/jobs/$(request.resource.data.gigId)).data.status == 'published'));
+
+      // The invited person answers once.
+      allow update: if signedIn()
+        && resource.data.toUid == request.auth.uid
+        && resource.data.status == 'pending'
+        && hasOnlyChanged(['status', 'updatedAt'])
+        && request.resource.data.status in ['accepted', 'declined']
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if isAdmin();
+    }
+
+    // ───────────── reports ─────────────
+    // Document ID = reporterUid_targetType_targetId: one report per person per target.
+    match /reports/{reportId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.reporterUid == request.auth.uid);
+
+      allow create: if canPublish()
+        && request.resource.data.keys().hasOnly([
+          'reporterUid', 'targetType', 'targetId', 'targetOwnerUid', 'targetTitle',
+          'reason', 'details', 'status', 'createdAt'
+        ])
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.targetOwnerUid != request.auth.uid
+        && request.resource.data.targetType in ['gig', 'service', 'user']
+        && request.resource.data.reason in ['spam', 'scam', 'inappropriate', 'fake', 'harassment', 'other']
+        && reportId == request.auth.uid + '_' + request.resource.data.targetType + '_' + request.resource.data.targetId
+        && request.resource.data.targetId is string
+        && request.resource.data.targetId.size() <= 150
+        && request.resource.data.targetOwnerUid is string
+        && request.resource.data.targetTitle is string
+        && request.resource.data.targetTitle.size() <= 120
+        && request.resource.data.details is string
+        && request.resource.data.details.size() <= 600
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isAdmin()
+        && hasOnlyChanged(['status', 'resolution', 'resolvedBy', 'resolvedAt']);
+      allow delete: if isAdmin();
     }
 
     // Legacy payment records (the paid flow was retired). Admin read-only.
@@ -387,6 +810,10 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/jobs/$(request.resource.data.entityId))
             && get(/databases/$(database)/documents/jobs/$(request.resource.data.entityId)).data.status == 'published'
             && get(/databases/$(database)/documents/jobs/$(request.resource.data.entityId)).data.postedBy.uid != request.auth.uid
+            && !blockedEither(
+              request.auth.uid,
+              get(/databases/$(database)/documents/jobs/$(request.resource.data.entityId)).data.postedBy.uid
+            )
             && request.resource.data.entityTitle == get(/databases/$(database)/documents/jobs/$(request.resource.data.entityId)).data.title
             && request.resource.data.participantNames[get(/databases/$(database)/documents/jobs/$(request.resource.data.entityId)).data.postedBy.uid] == get(/databases/$(database)/documents/jobs/$(request.resource.data.entityId)).data.postedBy.name
             && request.resource.data.participantPhotos[get(/databases/$(database)/documents/jobs/$(request.resource.data.entityId)).data.postedBy.uid] == ''
@@ -399,6 +826,10 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/skills/$(request.resource.data.entityId))
             && get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.status == 'published'
             && get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.postedBy.uid != request.auth.uid
+            && !blockedEither(
+              request.auth.uid,
+              get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.postedBy.uid
+            )
             && request.resource.data.entityTitle == get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.title
             && request.resource.data.participantNames[get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.postedBy.uid] == get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.postedBy.name
             && request.resource.data.participantPhotos[get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.postedBy.uid] == ''
@@ -406,6 +837,29 @@ service cloud.firestore {
               request.auth.uid,
               get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.postedBy.uid
             ]))
+          ||
+          // QuickHire: a chat that opens once the invited person accepted.
+          (request.resource.data.entityType == 'invite'
+            && exists(/databases/$(database)/documents/invitations/$(request.resource.data.entityId))
+            && get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.status == 'accepted'
+            && request.resource.data.entityTitle == get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.title
+            && !blockedEither(
+              get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.fromUid,
+              get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.toUid
+            )
+            && request.resource.data.participants.hasAll([
+              get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.fromUid,
+              get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.toUid
+            ])
+            && (
+              (get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.fromUid == request.auth.uid
+                && request.resource.data.participantNames[get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.toUid] == get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.toName
+                && request.resource.data.participantPhotos[get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.toUid] == '')
+              ||
+              (get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.toUid == request.auth.uid
+                && request.resource.data.participantNames[get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.fromUid] == get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.fromName
+                && request.resource.data.participantPhotos[get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.fromUid] == '')
+            ))
         );
 
       // The chat summary (last message preview) is now updated by the sender in the
@@ -414,6 +868,7 @@ service cloud.firestore {
       allow update: if canPublish()
         && request.auth.uid in resource.data.participants
         && hasOnlyChanged(['lastMessage', 'lastMessageAt'])
+        && !chatIsBlocked(resource.data)
         && request.resource.data.lastMessage is string
         && request.resource.data.lastMessage.size() <= 2000
         && request.resource.data.lastMessageAt == request.time;
@@ -426,6 +881,7 @@ service cloud.firestore {
 
         allow create: if canPublish()
           && request.resource.data.senderUid == request.auth.uid
+          && !chatIsBlocked(get(/databases/$(database)/documents/chats/$(chatId)).data)
           && request.resource.data.text is string
           && request.resource.data.text.size() >= 1
           && request.resource.data.text.size() <= 2000

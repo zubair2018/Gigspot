@@ -70,8 +70,15 @@ export default function VerifyEmail() {
   }
 
   async function switchAccount() {
-    await logout()
-    navigate(`/signin?returnTo=${encodeURIComponent(destination)}`, { replace: true })
+    setError('')
+    setMessage('')
+
+    try {
+      await logout()
+      navigate(`/signin?returnTo=${encodeURIComponent(destination)}`, { replace: true })
+    } catch {
+      setError('Could not sign out. Please try again.')
+    }
   }
 
   return (
