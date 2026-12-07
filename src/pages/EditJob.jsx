@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { getJob, updateJob } from '../firebase/db'
-import { formFromListing, listingPayload } from '../shared/listingForm'
-import { validateListing } from '../shared/validation'
+import { formFromListing, listingPayload } from '../shared/listingForm.js'
+import { validateListing } from '../shared/validation.js'
 import { ErrorBox, ListingForm } from './PostJob'
 
 export default function EditJob() {
