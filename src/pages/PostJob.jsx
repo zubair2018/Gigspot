@@ -14,8 +14,8 @@ import {
   subcategoriesFor,
   townsFor,
 } from '../shared/constants'
-import { emptyListingForm, listingPayload } from '../shared/listingForm'
-import { validateListing } from '../shared/validation'
+import { emptyListingForm, listingPayload } from '../shared/listingForm.js'
+import { validateListing } from '../shared/validation.js'
 
 export default function PostJob() {
   const { user, signInWithGoogle, signingIn } = useAuth()
