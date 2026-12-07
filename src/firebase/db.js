@@ -13,14 +13,14 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  Timestamp,
   setDoc,
   startAfter,
-  Timestamp,
   updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore'
-import { db } from './config'
+import { auth, db } from './config'
 import {
   APPLICATION_STATUS,
   JOB_STATUS,
@@ -106,6 +106,7 @@ export function notificationDoc(type, refId, { recipientUid, actorUid, title, bo
       refId,
       read: false,
       createdAt: serverTimestamp(),
+      expireAt: Timestamp.fromDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)),
     },
   }
 }
@@ -201,6 +202,8 @@ export async function createJob(jobData, user) {
 
 export async function createSkill(skillData, user) {
   const settings = await getSiteSettings(true)
+  const author = await getProfile(user.uid).catch(() => null)
+  const trusted = settings.autoApproveServices || author?.verificationStatus === 'verified'
   await assertNotDuplicate(SKILLS, user.uid, skillData.title, skillData.description)
 
   const reference = doc(collection(db, SKILLS))
@@ -217,7 +220,7 @@ export async function createSkill(skillData, user) {
       photo: user.photoURL || '',
     },
 
-    status: settings.autoApproveServices ? SKILL_STATUS.PUBLISHED : SKILL_STATUS.PENDING_REVIEW,
+    status: trusted ? SKILL_STATUS.PUBLISHED : SKILL_STATUS.PENDING_REVIEW,
     rejectionReason: '',
 
     isVerified: false,
@@ -306,9 +309,11 @@ export async function setJobStatus(id, status) {
 
 export async function updateSkill(id, data) {
   const settings = await getSiteSettings(true)
+  const author = auth.currentUser ? await getProfile(auth.currentUser.uid).catch(() => null) : null
+  const trusted = settings.autoApproveServices || author?.verificationStatus === 'verified'
   await updateDoc(doc(db, SKILLS, id), {
     ...withLocation(data),
-    status: settings.autoApproveServices ? SKILL_STATUS.PUBLISHED : SKILL_STATUS.PENDING_REVIEW,
+    status: trusted ? SKILL_STATUS.PUBLISHED : SKILL_STATUS.PENDING_REVIEW,
     rejectionReason: '',
     updatedAt: serverTimestamp(),
   })
@@ -398,6 +403,17 @@ export function makeChatId(uid1, uid2, entityId, entityType) {
   return `${[uid1, uid2].sort().join('_')}_${entityType}_${entityId}`
 }
 
+// The name other people see for you in a chat: your real account name, or a neutral label.
+async function chatDisplayName(uid) {
+  try {
+    const snapshot = await getDoc(doc(db, USERS, uid))
+    const name = snapshot.exists() ? String(snapshot.data().name || '') : ''
+    return name.length >= 2 ? name : 'Gigspot member'
+  } catch {
+    return 'Gigspot member'
+  }
+}
+
 export async function getOrCreateChat(
   entityId,
   entityTitle,
@@ -417,6 +433,7 @@ export async function getOrCreateChat(
   )
 
   const chatRef = doc(db, CHATS, chatId)
+  const myName = await chatDisplayName(senderUser.uid)
 
   await runTransaction(db, async transaction => {
     const existing = await transaction.get(chatRef)
@@ -428,7 +445,7 @@ export async function getOrCreateChat(
       entityType,
       participants: [senderUser.uid, receiverUser.uid],
       participantNames: {
-        [senderUser.uid]: 'Gigspot member',
+        [senderUser.uid]: myName,
         [receiverUser.uid]: receiverUser.displayName || 'User',
       },
       participantPhotos: {
@@ -436,12 +453,38 @@ export async function getOrCreateChat(
         [receiverUser.uid]: '',
       },
       lastMessage: '',
+      lastMessageSender: '',
+      lastRead: {},
       lastMessageAt: serverTimestamp(),
       createdAt: serverTimestamp(),
     })
   })
 
   return chatId
+}
+
+// Message anyone who has a public profile (no gig needed). One conversation per pair of people.
+export async function startDirectChat(me, profile) {
+  if (!me?.uid || !profile?.uid || me.uid === profile.uid) {
+    throw new Error('You cannot message yourself.')
+  }
+
+  // Whoever messaged first created the chat. Reuse it so the pair never gets two inboxes.
+  const mine = makeChatId(me.uid, profile.uid, profile.uid, 'profile')
+  const theirs = makeChatId(me.uid, profile.uid, me.uid, 'profile')
+
+  for (const candidate of [mine, theirs]) {
+    const found = await getDoc(doc(db, CHATS, candidate))
+    if (found.exists()) return candidate
+  }
+
+  return getOrCreateChat(
+    profile.uid,
+    'Direct message',
+    'profile',
+    { uid: me.uid, displayName: me.displayName, photoURL: me.photoURL },
+    { uid: profile.uid, displayName: profile.name, photoURL: '' },
+  )
 }
 
 export async function sendMessage(chatId, senderUid, text) {
@@ -451,7 +494,7 @@ export async function sendMessage(chatId, senderUid, text) {
     throw new Error('Message cannot be empty.')
   }
 
-  // Message + chat summary in ONE atomic batch (replaces the old Cloud Function).
+  // Message + chat summary in ONE atomic batch (no Cloud Function needed).
   const batch = writeBatch(db)
   batch.set(doc(collection(db, CHATS, chatId, 'messages')), {
     senderUid,
@@ -461,8 +504,47 @@ export async function sendMessage(chatId, senderUid, text) {
   batch.update(doc(db, CHATS, chatId), {
     lastMessage: cleanText.slice(0, 2000),
     lastMessageAt: serverTimestamp(),
+    lastMessageSender: senderUid,
+    [`lastRead.${senderUid}`]: serverTimestamp(),
   })
   await batch.commit()
+}
+
+// Called when someone opens a conversation: clears their unread badge.
+export async function markChatRead(chatId, uid) {
+  await updateDoc(doc(db, CHATS, chatId), {
+    [`lastRead.${uid}`]: serverTimestamp(),
+  })
+}
+
+// Live inbox: updates the moment a message arrives (powers unread badges everywhere).
+export function subscribeMyChats(uid, callback, onError) {
+  const q = query(
+    collection(db, CHATS),
+    where('participants', 'array-contains', uid),
+    orderBy('lastMessageAt', 'desc'),
+    limit(100)
+  )
+
+  return onSnapshot(
+    q,
+    snapshot => callback(mapDocs(snapshot)),
+    error => {
+      console.error('Inbox subscription failed:', error)
+      onError?.(error)
+    }
+  )
+}
+
+export function subscribeChat(chatId, callback, onError) {
+  return onSnapshot(
+    doc(db, CHATS, chatId),
+    snapshot => callback(snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null),
+    error => {
+      console.error('Chat subscription failed:', error)
+      onError?.(error)
+    }
+  )
 }
 
 export function subscribeMessages(chatId, callback, onError) {
@@ -562,11 +644,36 @@ export async function saveProfile(user, data) {
     // Owners can only ask for verification; admins grant it (see firestore.rules).
     verificationStatus: nextVerificationStatus(existing.exists() ? existing.data().verificationStatus : 'none', data.requestVerification),
     verificationNote: (data.verificationNote || '').trim().slice(0, 300),
+    availableUntil: existing.exists() ? existing.data().availableUntil ?? null : null,
     updatedAt: serverTimestamp(),
     createdAt: existing.exists() ? existing.data().createdAt : serverTimestamp(),
   }
 
   await setDoc(reference, profile)
+}
+
+// "Available today": switches on until midnight and then expires by itself (the board is never stale).
+export async function setAvailableToday(uid, on) {
+  const end = new Date()
+  end.setHours(23, 59, 59, 0)
+
+  await updateDoc(doc(db, PROFILES, uid), {
+    availableUntil: on ? Timestamp.fromDate(end) : null,
+    updatedAt: serverTimestamp(),
+  })
+}
+
+export async function listAvailableToday(count = 12) {
+  const snapshot = await getDocs(
+    query(
+      collection(db, PROFILES),
+      where('listed', '==', true),
+      where('availableUntil', '>', Timestamp.now()),
+      orderBy('availableUntil', 'asc'),
+      limit(count),
+    ),
+  )
+  return mapDocs(snapshot)
 }
 
 export async function listProfiles(cursor = null, pageSize = 24) {

@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import InviteButton from '../components/InviteButton'
 import JobCard from '../components/JobCard'
 import ReportButton from '../components/ReportButton'
 import { Stars } from '../components/ReviewBox'
 import { useAuth } from '../context/AuthContext'
-import { getProfile, getPublicListingsByUser } from '../firebase/db'
+import { getProfile, getPublicListingsByUser, startDirectChat } from '../firebase/db'
 import { blockUser, getBlockedIds, getReviewsFor, unblockUser } from '../firebase/trust'
 import { AVAILABILITY_STATUS, ACCOUNT_FOCUS, WORK_MODES, formatLocation } from '../shared/constants'
 import { averageRating, timeAgo } from '../shared/format'
+import { isAvailableToday } from '../shared/chat'
 
 function safeUrl(value) {
   try {
@@ -22,6 +23,8 @@ function safeUrl(value) {
 export default function PublicProfile() {
   const { uid } = useParams()
   const { user } = useAuth()
+  const navigate = useNavigate()
+  const [messaging, setMessaging] = useState(false)
   const [reviews, setReviews] = useState([])
   const [blocked, setBlocked] = useState(false)
   const [blockError, setBlockError] = useState('')
@@ -63,6 +66,23 @@ export default function PublicProfile() {
     load()
     return () => { mounted = false }
   }, [uid, user])
+
+  async function messageThem() {
+    if (!user) return navigate(`/signin?returnTo=${encodeURIComponent(window.location.pathname)}`)
+    if (!user.emailVerified) return navigate(`/verify-email?returnTo=${encodeURIComponent(window.location.pathname)}`)
+
+    setMessaging(true)
+    setBlockError('')
+    try {
+      const chatId = await startDirectChat(user, { uid, name: profile.name })
+      navigate(`/chat/${chatId}`)
+    } catch (error) {
+      console.error('Direct chat error:', error)
+      setBlockError('Could not open the chat. They may have blocked messages from you, or their profile is private.')
+    } finally {
+      setMessaging(false)
+    }
+  }
 
   async function toggleBlock() {
     setBlockError('')
@@ -120,6 +140,7 @@ export default function PublicProfile() {
             <div className="mk-chips">
               <span className="mk-chip">📍 {formatLocation(profile.district, profile.town)}</span>
               <span className="mk-chip">{WORK_MODES[profile.workMode]}</span>
+              {isAvailableToday(profile) && <span className="mk-chip mk-avail-now">⚡ Available today</span>}
               <span className={`mk-chip mk-avail mk-avail-${profile.availabilityStatus}`}>
                 {AVAILABILITY_STATUS[profile.availabilityStatus]}
               </span>
@@ -141,7 +162,10 @@ export default function PublicProfile() {
 
             {!isMe && (
               <div className="mk-row mk-profile-actions">
-                {canBeInvited && <InviteButton profile={profile} />}
+                <button type="button" className="mk-btn mk-btn-primary" onClick={messageThem} disabled={messaging}>
+                  {messaging ? 'Opening…' : '💬 Message'}
+                </button>
+                {canBeInvited && <InviteButton profile={profile} className="mk-btn" />}
                 {user && (
                   <button type="button" className="mk-link-btn" onClick={toggleBlock}>
                     {blocked ? 'Unblock' : '⛔ Block'}

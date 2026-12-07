@@ -1,20 +1,23 @@
 # Dependencies and builds
 node_modules
 dist
-dist-admin
 
-# Environment secrets
+# Environment secrets (VITE_* values are public in the built site; still never commit them)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
-# Firebase service account keys
+# Firebase / Google service-account and private keys
 serviceAccountKey.json
 firebase-service-account.json
+*-adminsdk-*.json
+*.pem
+*.key
 
-# Firebase Functions dependencies
-functions/node_modules
-src/functions/node_modules
+# Firebase local state
+.firebase/
+firebase-debug.log
+firestore-debug.log
 
 # Editor and operating system files
 .vscode

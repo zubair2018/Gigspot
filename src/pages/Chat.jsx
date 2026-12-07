@@ -1,209 +1,183 @@
-import { useEffect, useRef, useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import ReportButton from '../components/ReportButton'
 import { useAuth } from '../context/AuthContext'
-import {
-  getChat,
-  sendMessage,
-  subscribeMessages,
-} from '../firebase/db'
+import { markChatRead, sendMessage, subscribeChat, subscribeMessages } from '../firebase/db'
+import { blockUser, getBlockedIds, unblockUser } from '../firebase/trust'
+import { isChatUnread, otherParticipant } from '../shared/chat'
 
-function formatTime(timestamp) {
-  if (!timestamp?.toDate) return ''
+const toDate = value => (value?.toDate ? value.toDate() : null)
+const clock = value => toDate(value)?.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) || ''
 
-  return timestamp.toDate().toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+function dayLabel(date) {
+  if (!date) return ''
+  const today = new Date()
+  const yesterday = new Date()
+  yesterday.setDate(today.getDate() - 1)
+  if (date.toDateString() === today.toDateString()) return 'Today'
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday'
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 export default function Chat() {
   const { chatId } = useParams()
-  const navigate = useNavigate()
   const { user } = useAuth()
+  const navigate = useNavigate()
   const bottomRef = useRef(null)
+  const markedAt = useRef(0)
 
-  const [chat, setChat] = useState(null)
+  const [chat, setChat] = useState(undefined) // undefined = loading, null = no access / missing
   const [messages, setMessages] = useState([])
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  const [blocked, setBlocked] = useState(false)
 
   useEffect(() => {
-    if (!user) return
-
-    async function loadChatInfo() {
-      try {
-        const currentChat = await getChat(chatId)
-
-        if (!currentChat) {
-          setError('Chat not found or you do not have access to it.')
-          return
-        }
-
-        setChat(currentChat)
-      } catch (error) {
-        console.error('Chat info load error:', error)
-        setError('Unable to load chat information.')
-      }
+    const stopChat = subscribeChat(chatId, setChat, () => setChat(null))
+    const stopMessages = subscribeMessages(chatId, setMessages, setError)
+    return () => {
+      stopChat()
+      stopMessages()
     }
+  }, [chatId])
 
-    loadChatInfo()
+  const other = otherParticipant(chat, user.uid)
 
-    const unsubscribe = subscribeMessages(
-      chatId,
-      setMessages,
-      setError
-    )
-
-    return unsubscribe
-  }, [chatId, user])
+  // Opening (or staying in) a conversation clears its unread badge.
+  useEffect(() => {
+    if (!chat || !isChatUnread(chat, user.uid)) return
+    const stamp = chat.lastMessageAt?.toMillis?.() || 0
+    if (markedAt.current === stamp) return // already tried for this message
+    markedAt.current = stamp
+    markChatRead(chatId, user.uid).catch(() => {})
+  }, [chat, chatId, user.uid])
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({
-      behavior: 'smooth',
+    if (!other.uid) return
+    getBlockedIds(user.uid).then(ids => setBlocked(ids.includes(other.uid))).catch(() => {})
+  }, [other.uid, user.uid])
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [messages.length])
+
+  // Group by day for date separators and find my last message for the "Seen" tick.
+  const { rows, lastMineId } = useMemo(() => {
+    const output = []
+    let lastDay = ''
+    let lastMine = ''
+
+    messages.forEach(message => {
+      const date = toDate(message.createdAt)
+      const label = dayLabel(date)
+      if (label && label !== lastDay) {
+        output.push({ type: 'day', key: `day-${label}`, label })
+        lastDay = label
+      }
+      output.push({ type: 'message', key: message.id, message })
+      if (message.senderUid === user.uid) lastMine = message.id
     })
-  }, [messages])
 
-  if (!user) {
-    return <Navigate to="/signin" replace />
-  }
+    return { rows: output, lastMineId: lastMine }
+  }, [messages, user.uid])
 
-  const otherUid = chat?.participants?.find(uid => uid !== user.uid)
-  const otherName =
-    chat?.participantNames?.[otherUid] || 'Gigspot member'
-
-  const otherPhoto =
-    chat?.participantPhotos?.[otherUid] || ''
+  const otherReadAt = chat?.lastRead?.[other.uid]?.toMillis?.() || 0
 
   async function handleSend(event) {
     event.preventDefault()
-
-    if (!text.trim() || sending) return
+    const clean = text.trim()
+    if (!clean || sending) return
 
     setSending(true)
     setError('')
 
     try {
-      await sendMessage(chatId, user.uid, text)
+      await sendMessage(chatId, user.uid, clean)
       setText('')
-    } catch (error) {
-      console.error('Message send error:', error)
-      setError('Unable to send message. Please try again.')
+    } catch (sendError) {
+      console.error('Message send error:', sendError)
+      setError(
+        sendError?.code === 'permission-denied'
+          ? 'This message could not be sent. Check that your email is verified and that you have not been blocked.'
+          : 'Unable to send your message. Please try again.',
+      )
     } finally {
       setSending(false)
     }
   }
 
-  return (
-    <div
-      className="flex flex-col h-[calc(100vh-60px)]"
-      style={{ background: 'var(--cream)' }}
-    >
-      <header
-        className="flex items-center gap-3 px-4 py-3"
-        style={{ background: 'var(--forest)' }}
-      >
-        <button
-          onClick={() => navigate('/messages')}
-          className="text-lg"
-          style={{ color: 'rgba(246,233,208,0.75)' }}
-        >
-          ←
-        </button>
+  async function toggleBlock() {
+    try {
+      if (blocked) {
+        await unblockUser(user.uid, other.uid)
+        setBlocked(false)
+      } else if (window.confirm(`Block ${other.name}? They will not be able to message you.`)) {
+        await blockUser(user.uid, other.uid)
+        setBlocked(true)
+      }
+    } catch (blockError) {
+      console.error('Block error:', blockError)
+      setError('Could not update the block. Please try again.')
+    }
+  }
 
-        {otherPhoto ? (
-          <img
-            src={otherPhoto}
-            alt=""
-            className="w-9 h-9 rounded-full object-cover"
-          />
-        ) : (
-          <div
-            className="w-9 h-9 rounded-full flex items-center justify-center font-bold"
-            style={{
-              background: 'var(--gold)',
-              color: 'var(--forest)',
-            }}
-          >
-            {otherName[0]?.toUpperCase() || '?'}
+  if (chat === undefined) {
+    return <div className="mk-page"><div className="mk-container mk-narrow"><p className="mk-muted">Loading conversation…</p></div></div>
+  }
+
+  if (chat === null) {
+    return (
+      <div className="mk-page">
+        <div className="mk-container mk-narrow">
+          <div className="mk-empty">
+            <h3>Conversation not found</h3>
+            <p>It may not exist, or you may not have access to it.</p>
+            <Link className="mk-btn" to="/messages">Back to messages</Link>
           </div>
-        )}
+        </div>
+      </div>
+    )
+  }
 
-        <div className="min-w-0">
-          <p
-            className="text-sm font-medium truncate"
-            style={{ color: 'var(--cream)' }}
-          >
-            {otherName}
-          </p>
+  return (
+    <div className="mk-chat">
+      <header className="mk-chat-head">
+        <button type="button" className="mk-link-btn" onClick={() => navigate('/messages')} aria-label="Back to messages">←</button>
+        <span className="mk-avatar" aria-hidden="true">{other.name[0]?.toUpperCase() || '?'}</span>
 
-          {chat?.entityTitle && (
-            <p
-              className="text-[10px] truncate"
-              style={{ color: 'rgba(246,233,208,0.5)' }}
-            >
-              re: {chat.entityTitle}
-            </p>
-          )}
+        <div className="mk-chat-who">
+          <b>{other.name}</b>
+          <small>{chat.entityType === 'profile' ? 'Direct message' : `re: ${chat.entityTitle}`}</small>
+        </div>
+
+        <div className="mk-row">
+          <button type="button" className="mk-link-btn" onClick={toggleBlock}>{blocked ? 'Unblock' : '⛔ Block'}</button>
+          <ReportButton targetType="user" targetId={other.uid} targetOwnerUid={other.uid} targetTitle={other.name} />
         </div>
       </header>
 
-      {error && (
-        <div
-          className="px-4 py-2 text-xs"
-          style={{
-            background: '#fef2f2',
-            color: '#dc2626',
-          }}
-        >
-          ⚠️ {error}
-        </div>
-      )}
+      {error && <p className="mk-error mk-chat-error" role="alert">{error}</p>}
 
-      <main className="flex-1 overflow-y-auto px-4 py-4 space-y-2">
-        {messages.length === 0 && (
-          <div className="text-center py-10">
-            <p className="text-3xl">💬</p>
-
-            <p className="text-sm mt-2" style={{ color: 'var(--muted)' }}>
-              Say hi to start the conversation.
-            </p>
+      <main className="mk-chat-body" aria-live="polite">
+        {rows.length === 0 && (
+          <div className="mk-empty">
+            <h3>Say hello 👋</h3>
+            <p>Introduce yourself and say what you need. Never share OTPs, bank PINs or pay anyone to get work.</p>
           </div>
         )}
 
-        {messages.map(message => {
+        {rows.map(row => {
+          if (row.type === 'day') return <div key={row.key} className="mk-day"><span>{row.label}</span></div>
+
+          const { message } = row
           const mine = message.senderUid === user.uid
+          const seen = mine && message.id === lastMineId && otherReadAt >= (message.createdAt?.toMillis?.() || Infinity)
 
           return (
-            <div
-              key={message.id}
-              className={`flex ${mine ? 'justify-end' : 'justify-start'}`}
-            >
-              <div className="max-w-[75%]">
-                <div
-                  className="px-4 py-2.5 rounded-2xl text-sm leading-relaxed"
-                  style={{
-                    background: mine ? 'var(--forest)' : '#fff',
-                    color: mine ? 'var(--cream)' : 'var(--text)',
-                    border: mine
-                      ? 'none'
-                      : '1px solid rgba(4,50,34,0.1)',
-                    borderBottomRightRadius: mine ? 4 : 16,
-                    borderBottomLeftRadius: mine ? 16 : 4,
-                  }}
-                >
-                  {message.text}
-                </div>
-
-                <p
-                  className={`text-[10px] mt-1 px-1 ${
-                    mine ? 'text-right' : 'text-left'
-                  }`}
-                  style={{ color: 'var(--muted)' }}
-                >
-                  {formatTime(message.createdAt)}
-                </p>
-              </div>
+            <div key={row.key} className={`mk-msg ${mine ? 'mine' : 'theirs'}`}>
+              <div className="mk-bubble">{message.text}</div>
+              <small>{clock(message.createdAt)}{seen ? ' · Seen' : ''}</small>
             </div>
           )
         })}
@@ -211,34 +185,25 @@ export default function Chat() {
         <div ref={bottomRef} />
       </main>
 
-      <form
-        onSubmit={handleSend}
-        className="flex gap-2 px-4 py-3"
-        style={{
-          background: '#fff',
-          borderTop: '1px solid rgba(4,50,34,0.1)',
-        }}
-      >
-        <input
-          className="input flex-1"
-          value={text}
-          onChange={event => setText(event.target.value)}
-          placeholder="Type a message..."
-          maxLength={2000}
-        />
-
-        <button
-          type="submit"
-          disabled={sending || !text.trim()}
-          className="px-5 py-2 rounded-xl font-medium text-sm disabled:opacity-40"
-          style={{
-            background: 'var(--forest)',
-            color: 'var(--cream)',
-          }}
-        >
-          Send
-        </button>
-      </form>
+      {!user.emailVerified ? (
+        <p className="mk-warning mk-chat-composer-note">
+          Verify your email to send messages. <Link to={`/verify-email?returnTo=/chat/${chatId}`}>Verify now</Link>
+        </p>
+      ) : (
+        <form className="mk-chat-composer" onSubmit={handleSend}>
+          <input
+            value={text}
+            onChange={event => setText(event.target.value)}
+            placeholder="Type a message…"
+            maxLength={2000}
+            aria-label="Message"
+            autoComplete="off"
+          />
+          <button className="mk-btn mk-btn-primary" disabled={sending || !text.trim()}>
+            {sending ? '…' : 'Send'}
+          </button>
+        </form>
+      )}
     </div>
   )
 }

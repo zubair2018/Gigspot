@@ -1,0 +1,16 @@
+# Private areas are not meant for search engines.
+# (/admin is deliberately NOT listed here: listing it would advertise it. It is hidden with a noindex tag instead.)
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /messages
+Disallow: /chat/
+Disallow: /notifications
+Disallow: /profile
+Disallow: /post
+Disallow: /edit
+Disallow: /saved
+Disallow: /my-jobs
+Disallow: /my-skills
+Disallow: /gig/
+Disallow: /verify-email

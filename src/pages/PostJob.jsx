@@ -14,7 +14,7 @@ import {
   subcategoriesFor,
   townsFor,
 } from '../shared/constants'
-import { emptyListingForm, listingPayload } from '../shared/listingform'
+import { emptyListingForm, listingPayload } from '../shared/listingForm'
 import { validateListing } from '../shared/validation'
 
 export default function PostJob() {

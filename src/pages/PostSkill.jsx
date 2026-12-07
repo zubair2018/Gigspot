@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { createSkill } from '../firebase/db'
-import { emptyListingForm, listingPayload } from '../shared/listingform'
+import { emptyListingForm, listingPayload } from '../shared/listingForm'
 import { validateListing } from '../shared/validation'
 import { AuthRequiredCard, ErrorBox, ListingForm } from './PostJob'
 

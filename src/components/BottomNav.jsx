@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router-dom'
+import UnreadBadge from './UnreadBadge'
 
 const ITEMS = [
   { to: '/', label: 'Home', icon: '⌂', end: true },
@@ -16,6 +17,7 @@ export default function BottomNav() {
         <NavLink key={item.to} to={item.to} end={item.end} className={item.to === '/post' ? 'mk-post' : ''}>
           <span aria-hidden="true">{item.icon}</span>
           <small>{item.label}</small>
+          {item.to === '/messages' && <UnreadBadge />}
         </NavLink>
       ))}
     </nav>

@@ -6,9 +6,11 @@ import {
   getMyApplications,
   getMyJobs,
   getProfile,
+  setAvailableToday,
 } from '../firebase/db'
 import { getMyInvitations, openInviteChat, respondToInvitation } from '../firebase/trust'
 import { APPLICATION_LABELS, INVITE_LABELS } from '../shared/constants'
+import { isAvailableToday } from '../shared/chat'
 import { money, timeAgo } from '../shared/format'
 
 const when = value => {
@@ -50,6 +52,23 @@ export default function Dashboard() {
   }, [user.uid])
 
   const { gigs, received, sent, profile } = state
+  const [todayOverride, setTodayOverride] = useState(null)
+  const [todayBusy, setTodayBusy] = useState(false)
+  const availableNow = todayOverride !== null ? todayOverride : isAvailableToday(profile)
+
+  async function toggleToday() {
+    setTodayBusy(true)
+    setInviteError('')
+    try {
+      await setAvailableToday(user.uid, !availableNow)
+      setTodayOverride(!availableNow)
+    } catch (error) {
+      console.error('Availability error:', error)
+      setInviteError('Could not update your availability. Please try again.')
+    } finally {
+      setTodayBusy(false)
+    }
+  }
 
   const perGig = useMemo(() => {
     const counts = {}
@@ -116,6 +135,25 @@ export default function Dashboard() {
               <p className="mk-muted">Add your district, skills and availability so people can find and trust you.</p>
             </div>
             <Link className="mk-btn mk-btn-primary" to="/profile">Create profile</Link>
+          </div>
+        )}
+
+        {profile && (
+          <div className="mk-card mk-callout mk-today">
+            <div>
+              <h3>⚡ {availableNow ? 'You are showing as available today' : 'Free to take work today?'}</h3>
+              <p className="mk-muted">
+                {availableNow
+                  ? 'People hiring in your area can see you on the “Available today” board until midnight.'
+                  : 'Switch it on and people hiring nearby see you on the “Available today” board. It turns itself off at midnight.'}
+              </p>
+              {!profile.listed && (
+                <p className="mk-warning">Your profile is hidden. Turn on “List me in the talent directory” in your profile so people can see you.</p>
+              )}
+            </div>
+            <button className={`mk-btn ${availableNow ? '' : 'mk-btn-primary'}`} disabled={todayBusy} onClick={toggleToday}>
+              {todayBusy ? '…' : availableNow ? 'Turn off' : "I'm available today"}
+            </button>
           </div>
         )}
 

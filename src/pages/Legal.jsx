@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom'
+import { SITE } from '../shared/siteInfo'
 
-// ⚠ These are practical starter texts, not legal advice. Have a lawyer review them
-// before launch (India: IT Act 2000, Digital Personal Data Protection Act 2023),
-// and replace the contact details below.
-const SUPPORT_EMAIL = 'support@your-domain.com'
+// Starter texts. These are plain, simple drafts for the early free stage of the site, not legal advice.
+// Replace them with proper documents once gigspot.in becomes a real business.
+// Set your email addresses in src/shared/siteInfo.js.
+const SUPPORT = SITE.supportEmail || 'our support team'
 const UPDATED = 'November 2026'
 
 const PAGES = {
@@ -20,7 +21,7 @@ const PAGES = {
       ['Verification', 'A “Verified” badge means an administrator checked the information you submitted. It is not a guarantee of quality, safety or legal compliance.'],
       ['Reporting and enforcement', 'You can report listings or people. We may warn, restrict or ban accounts, and remove content, at our discretion and to protect users.'],
       ['Liability', 'Gigspot is provided “as is”. To the extent permitted by law, we are not liable for losses arising from dealings between users. Nothing here limits rights you have under applicable law.'],
-      ['Changes and contact', `We may update these terms; the date below shows the latest version. Questions: ${SUPPORT_EMAIL}.`],
+      ['Changes and contact', `We may update these terms; the date below shows the latest version. Questions: ${SUPPORT}.`],
     ],
   },
 
@@ -33,9 +34,9 @@ const PAGES = {
       ['What is public', 'Your public profile is visible only if you switch on “List me in the talent directory”. Gigs and services you publish, and reviews written about you, are public. Your email address is never shown publicly. Applications and messages are visible only to the people involved (and to administrators when needed for safety or to resolve a report).'],
       ['How we use information', 'To run the marketplace, match people with opportunities, show notifications, prevent spam and fraud, moderate content, and improve Gigspot.'],
       ['Who we share it with', 'We do not sell your personal information. We use Google Firebase to host the database and sign-in, and a hosting provider to serve the website. We may disclose information if required by law or to protect users.'],
-      ['Your choices', `You can edit or delete your profile, switch directory listing off, block people, and close or delete your listings. To delete your account or request your data, email ${SUPPORT_EMAIL}.`],
+      ['Your choices', `You can edit or delete your profile, switch directory listing off, block people, and close or delete your listings. To delete your account or request your data, write to ${SITE.grievanceEmail || SUPPORT}.`],
       ['Children', 'Gigspot is intended for people aged 18 and over. Students under 18 should use it only with a parent or guardian and must not share personal contact details with strangers.'],
-      ['Changes and contact', `We will update this page when practices change. Questions: ${SUPPORT_EMAIL}.`],
+      ['Changes and contact', `We will update this page when practices change. Questions: ${SUPPORT}.`],
     ],
   },
 
@@ -57,6 +58,7 @@ const PAGES = {
 
 export default function Legal({ page }) {
   const content = PAGES[page] || PAGES.terms
+  const hasContact = SITE.supportEmail || SITE.grievanceEmail
 
   return (
     <div className="mk-page">
@@ -78,6 +80,14 @@ export default function Legal({ page }) {
               <p>{text}</p>
             </section>
           ))}
+
+          {hasContact && (
+            <section>
+              <h2 className="mk-h2">Contact</h2>
+              {SITE.supportEmail && <p>Support: <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a></p>}
+              {SITE.grievanceEmail && <p>Complaints and data requests: <a href={`mailto:${SITE.grievanceEmail}`}>{SITE.grievanceEmail}</a></p>}
+            </section>
+          )}
         </article>
       </div>
     </div>

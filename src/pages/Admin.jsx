@@ -119,15 +119,6 @@ export default function Admin() {
     }
   }
 
-  async function signOutAdmin() {
-    try {
-      await logout()
-      window.location.assign('/')
-    } catch {
-      notify('Could not sign out. Please try again.', true)
-    }
-  }
-
   if (!adminChecked) return <div className="adm-gate"><p>Checking permissions…</p></div>
 
   if (!isAdmin) {
@@ -142,7 +133,10 @@ export default function Admin() {
             <b> admins</b> with a document whose ID is exactly your UID:</p>
           <code>{user?.uid}</code>
           <p style={{ margin: 0 }}>Add any field (e.g. <i>role: "owner"</i>), then refresh this page.</p>
-          <Link to="/">← Back to Gigspot</Link>
+          <p style={{ margin: 0, padding: '10px 14px', borderLeft: '4px solid #b5ff47', background: 'rgba(181,255,71,.15)', fontStyle: 'italic' }}>
+            “It works on my machine” is a great excuse, but “I made myself admin” is not a great security model. Nice try, though. 😉
+          </p>
+          <Link to="/">← Back to gigspot.in</Link>
         </div>
       </div>
     )
@@ -159,7 +153,7 @@ export default function Admin() {
       style={{ '--a': prefs.accent }}
     >
       <aside className={`adm-side ${menuOpen ? 'open' : ''}`}>
-        <div className="adm-brand">gigspot<span>.</span></div>
+        <div className="adm-brand">gigspot<span>.in</span></div>
         {NAV.map(item => (
           <button
             key={item.id}
@@ -178,7 +172,7 @@ export default function Admin() {
         <div className="adm-side-foot">
           <span>{user.email}</span>
           <Link to="/">← View public site</Link>
-          <button type="button" className="adm-btn sm" onClick={signOutAdmin}>Sign out</button>
+          <button type="button" className="adm-btn sm" onClick={logout}>Sign out</button>
         </div>
       </aside>
 
@@ -574,7 +568,7 @@ function ListingsView({ collectionName, prefs, notify }) {
               ))}
             </div>
           )}
-          <Link to={`/job/${open.id}`} target="_blank">Open public page ↗</Link>
+          <Link to={`/job/${open.id}`} target="_blank" rel="noopener noreferrer">Open public page ↗</Link>
 
           <label className="adm-field">
             <span>Reason (required to reject or suspend)</span>
@@ -867,7 +861,7 @@ function VerificationView({ notify }) {
               ))}
             </div>
           )}
-          <Link to={`/u/${open.id}`} target="_blank">Open public profile ↗</Link>
+          <Link to={`/u/${open.id}`} target="_blank" rel="noopener noreferrer">Open public profile ↗</Link>
 
           <label className="adm-field">
             <span>Reason (required to decline or remove)</span>
@@ -977,8 +971,8 @@ function ReportsView({ notify }) {
 
           <div className="adm-actions">
             {open.targetType === 'user'
-              ? <Link to={`/u/${open.targetId}`} target="_blank">Open profile ↗</Link>
-              : <Link to={`/job/${open.targetId}`} target="_blank">Open listing ↗</Link>}
+              ? <Link to={`/u/${open.targetId}`} target="_blank" rel="noopener noreferrer">Open profile ↗</Link>
+              : <Link to={`/job/${open.targetId}`} target="_blank" rel="noopener noreferrer">Open listing ↗</Link>}
           </div>
 
           {open.status === 'open' && (

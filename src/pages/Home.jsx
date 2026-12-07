@@ -5,7 +5,9 @@ import Hero from '../components/Hero'
 import Footer from '../components/Footer'
 import JobCard from '../components/JobCard'
 import { useAuth } from '../context/AuthContext'
-import { getFeaturedGigs, getProfile } from '../firebase/db'
+import { getFeaturedGigs, getProfile, listAvailableToday } from '../firebase/db'
+import { ProfileCard } from '../components/TalentDirectory'
+import Slider from '../components/Slider'
 import { useMarketplace } from '../hooks/useMarketplace'
 import { CATEGORIES, CATEGORY_ICONS } from '../shared/constants'
 import { recommendGigs } from '../shared/search'
@@ -16,11 +18,13 @@ export default function Home() {
   const { jobs, skills, jobsLoading, skillsLoading, jobsError, skillsError, refresh } = useMarketplace()
 
   const [featured, setFeatured] = useState([])
+  const [availableToday, setAvailableToday] = useState([])
   const [profile, setProfile] = useState(undefined)
 
   useEffect(() => {
     let mounted = true
     getFeaturedGigs(6).then(list => mounted && setFeatured(list)).catch(() => {})
+    listAvailableToday(8).then(list => mounted && setAvailableToday(list)).catch(() => {})
 
     if (user) {
       getProfile(user.uid).then(found => mounted && setProfile(found)).catch(() => mounted && setProfile(null))
@@ -65,6 +69,21 @@ export default function Home() {
             </div>
           </section>
 
+          {availableToday.length > 0 && (
+            <section className="mk-section">
+              <div className="mk-section-head">
+                <div>
+                  <h2 className="mk-h2">⚡ Available today</h2>
+                  <p className="mk-muted">Trusted people near you who are free to work right now. This board refreshes itself every day.</p>
+                </div>
+                <Link className="mk-link-btn" to="/explore?tab=talent">See all →</Link>
+              </div>
+              <Slider label="Available today">
+                {availableToday.map(person => <ProfileCard key={person.id} profile={person} />)}
+              </Slider>
+            </section>
+          )}
+
           {featured.length > 0 && (
             <GigRow
               title="⭐ Featured opportunities"
@@ -103,6 +122,7 @@ export default function Home() {
           )}
 
           <GigRow
+            highlight
             title="Latest gigs"
             subtitle="Fresh opportunities across Jammu & Kashmir."
             items={latestGigs}
@@ -114,6 +134,7 @@ export default function Home() {
           />
 
           <GigRow
+            highlight
             title="Local services"
             subtitle="People ready to be hired."
             items={latestServices}
@@ -169,9 +190,9 @@ export default function Home() {
   )
 }
 
-function GigRow({ title, subtitle, items, loading = false, error = '', onRetry, link, emptyText }) {
+function GigRow({ title, subtitle, items, loading = false, error = '', onRetry, link, emptyText, highlight = false }) {
   return (
-    <section className="mk-section">
+    <section className={`mk-section ${highlight ? 'mk-highlight' : ''}`}>
       <div className="mk-section-head">
         <div>
           <h2 className="mk-h2">{title}</h2>
@@ -190,9 +211,9 @@ function GigRow({ title, subtitle, items, loading = false, error = '', onRetry, 
       ) : items.length === 0 ? (
         <div className="mk-empty"><p>{emptyText}</p></div>
       ) : (
-        <div className="mk-grid-cards">
+        <Slider label={title}>
           {items.map(item => <JobCard key={item.id} job={item} />)}
-        </div>
+        </Slider>
       )}
     </section>
   )

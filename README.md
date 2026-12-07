@@ -1,4 +1,4 @@
-# Gigspot
+# gigspot.in
 
 Free-first marketplace: clients post hiring requests, freelancers publish services, contact happens in private chat.
 
@@ -35,7 +35,7 @@ No Cloud Functions are used, so the free Spark plan is enough.
 | `invitations/{from_to_gig}` | QuickHire invitations (a gig is optional). Chat opens once accepted. |
 | `notifications` | In-app notifications, each tied to a real application or invitation. |
 | `reports/{reporter_type_target}` | Safety reports, read by admins. |
-| `chats/{id}/messages` | Private conversations (participants only). |
+| `chats/{id}/messages` | Private conversations (participants only). The chat document also stores `lastMessageSender` and `lastRead.{uid}` for unread tracking. |
 | `siteSettings/main` | Announcement banner, auto-approve switch. |
 | `admins/{uid}` | Marks an administrator (create by hand in the Firebase Console). |
 | `adminPrefs/{uid}`, `adminAudit` | Admin dashboard preferences and the append-only action log. |
@@ -59,3 +59,62 @@ No Cloud Functions are used, so the free Spark plan is enough.
 ## Admin dashboard
 
 Open `/admin` while signed in. It also handles verification requests and safety reports. To become an admin: Firebase Console → Firestore → create collection `admins` → add a document whose **ID is your UID** (shown on the access-denied screen). Refresh.
+
+## Security
+
+**How it is protected.** Security lives in `firestore.rules`, not in React: hiding a button protects nothing.
+Ownership, eligibility, field whitelists, money limits, status transitions, rate limits and query-size limits are all enforced there.
+Admin access is an `admins/{uid}` document that can only be created by hand in the Firebase Console.
+
+Do these once, in the consoles (they cannot be done from code):
+
+1. **Restrict the Firebase API key** (Google Cloud Console → APIs & Services → Credentials → the "Browser key"):
+   *Application restrictions* → Websites: `https://YOUR-DOMAIN/*`, `https://YOUR-PROJECT.firebaseapp.com/*`, `http://localhost:5173/*`.
+   *API restrictions* → Identity Toolkit API, Token Service API, Cloud Firestore API, Firebase Installations API (+ Firebase App Check API).
+   The key is public by design; restriction stops other websites from using it.
+2. **Turn on App Check**: Firebase Console → App Check → register the web app with reCAPTCHA v3, put the site key in
+   `VITE_RECAPTCHA_SITE_KEY` (Vercel → Environment Variables), deploy, check traffic is verified, THEN click *Enforce* for Firestore and Authentication.
+3. **Authentication → Settings**: enable *Email enumeration protection*; set *User account linking* to link accounts with the same email;
+   enable a password policy if offered (the sign-up form already requires 10+ characters with letters and numbers).
+4. **Budget alerts** (Google Cloud → Billing) and watch Firestore usage so abuse shows up early.
+5. **Rotate** any service-account key that ever left your computer, and never commit `.env` or key files.
+6. **Security headers** are set in `vercel.json`. The Content-Security-Policy is in *report-only* mode: open the live site with DevTools → Console,
+   use sign-in / Google sign-in / every page, and fix any "Content Security Policy" warnings. Then rename the header to `Content-Security-Policy`.
+7. Run `npm audit` now and then; update dependencies (`npm update`), but avoid `npm audit fix --force`.
+
+**Before adding payments**, design them so none of this is possible: all money logic on a server (Cloud Function / serverless
+function with the Firebase Admin SDK); price and quantity calculated on the server from stored data (never trusted from the browser);
+quantity must be a whole number from 1 to a sane maximum; verify the payment provider's webhook signature; use the provider's payment
+id as the document id and process it inside a transaction so it can be redeemed only once; coupons as single-use with a server-side
+counter; money stored as integer paise; clients can never write to orders, payments or entitlements (the rules already refuse all writes to `payments`).
+
+## Legal
+
+`src/pages/Legal.jsx` holds simple starter texts (Terms, Privacy, Safety) suitable for the early free stage. They are not legal advice.
+Replace them with proper documents when gigspot.in becomes a real business.
+Put your support and grievance email addresses in `src/shared/siteInfo.js` (leave one empty and that line is not shown).
+
+## Chat
+
+- One live inbox listener (`MessagesContext`) feeds every unread signal: red badge on *Messages* (menu and bottom bar),
+  a banner on every page, the `(2)` in the browser tab title, bold rows in the inbox and "Seen" ticks in a conversation.
+- Conversations start from: applying to a gig, a service listing, the **Message** button on any listed profile, or an accepted QuickHire invitation.
+- Only the two people in a conversation can read it (enforced by `firestore.rules`). Blocking also stops messages inside an existing chat.
+- Unread state is stored per person in `chats/{id}.lastRead.{uid}`; you can only ever write your own marker.
+- Not included yet: push/email alerts while the site is closed (needs Cloud Functions / FCM), attachments, typing indicators.
+
+## Running GigSpot with a very small team
+
+What is already automatic:
+- Fee-scam gigs ("registration fee", "security deposit"...) are refused by the rules, so a moderator never sees them.
+- Services from **Verified** members publish instantly; only unverified members wait for review. Verification therefore shrinks your queue as you grow.
+- Duplicate listings, spam bursts (30 s limit), inflated counters and fake reviews are blocked by the rules.
+- Reports, verification requests and pending services are three queues in `/admin` with bulk actions, CSV export and an audit log.
+- The Help centre (`/help`), Safety guidelines and in-app Report/Block answer most questions without you.
+- Notifications delete themselves: in Firestore → **TTL** add a policy for collection group `notifications`, field `expireAt`.
+- Hosting and database scale by themselves (Vercel CDN, Firestore). There are no servers to run.
+
+Suggested routine: 15 minutes a day: Reports → Verification → Services queue. Weekly: Activity log and the numbers on the Overview.
+
+Hire or automate next when: reports exceed ~50 a week (part-time moderator), you want email alerts for messages and applicants
+(Cloud Functions + the Blaze plan, with budget alerts), or you introduce payments (server-side only; see Security).

@@ -254,3 +254,243 @@
   .mk-legal { padding: 18px; }
   .mk-star-pick button { font-size: 34px; }
 }
+
+/* legal pages */
+.mk-legal-list { margin: 0 0 12px; padding-left: 22px; line-height: 1.7; }
+.mk-legal-list li { margin-bottom: 4px; }
+.mk-legal-contact, .mk-legal-warning { margin-top: 16px; }
+.mk-legal-warning { background: #fff7e0; border: 1px solid #f0d27a; }
+.mk-legal-warning code { background: #fff; padding: 1px 6px; border-radius: 6px; }
+
+/* ───────── Chat, inbox, unread badges ───────── */
+.mk-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 999px; background: #d92d20; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; vertical-align: middle; }
+.mk-bottomnav a { position: relative; }
+.mk-bottomnav a .mk-count { position: absolute; top: 4px; left: 54%; margin: 0; }
+.mk-unread-banner { display: flex; justify-content: center; align-items: center; gap: 14px; flex-wrap: wrap; padding: 9px 16px; background: #fff3cf; color: #5b3d00; font-size: 14px; }
+.mk-unread-banner a { color: #5b3d00; font-weight: 700; }
+.mk-chip-alert { background: #d92d20; color: #fff; }
+
+.mk-inbox { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 8px; }
+.mk-inbox-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 1px solid var(--gs-border, #dfe7df); border-radius: 14px; background: #fff; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.mk-inbox-item:hover { border-color: var(--gs-dark, #073b2a); }
+.mk-inbox-item.unread { background: #f1fadf; border-color: #cfe9a0; }
+.mk-inbox-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.mk-inbox-top { display: flex; justify-content: space-between; gap: 10px; }
+.mk-inbox-top b { color: var(--gs-dark, #073b2a); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-inbox-top small, .mk-inbox-sub { color: var(--gs-muted, #65746b); font-size: 12px; }
+.mk-inbox-preview { font-size: 14px; color: #34443b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-inbox-item.unread .mk-inbox-preview { font-weight: 700; color: #111; }
+.mk-dot { width: 11px; height: 11px; border-radius: 50%; background: #d92d20; flex: none; }
+.mk-warning { margin: 12px 0; padding: 10px 14px; border-radius: 10px; background: #fff3cf; color: #5b3d00; font-size: 14px; }
+
+.mk-chat { display: flex; flex-direction: column; max-width: 760px; min-height: calc(100dvh - 70px); margin: 0 auto; background: #fff; border-inline: 1px solid var(--gs-border, #dfe7df); }
+.mk-chat-head { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #fff; border-bottom: 1px solid var(--gs-border, #dfe7df); }
+.mk-chat-who { flex: 1; min-width: 0; display: grid; }
+.mk-chat-who b { color: var(--gs-dark, #073b2a); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-chat-who small { color: var(--gs-muted, #65746b); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-chat-error { margin: 8px 14px 0; }
+.mk-chat-body { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 16px 14px 24px; background: #f6f9f4; }
+.mk-day { display: flex; justify-content: center; margin: 10px 0 4px; }
+.mk-day span { padding: 3px 12px; border-radius: 999px; background: #e4ece2; color: #4a5a50; font-size: 12px; }
+.mk-msg { display: flex; flex-direction: column; max-width: 78%; }
+.mk-msg.mine { align-self: flex-end; align-items: flex-end; }
+.mk-msg.theirs { align-self: flex-start; align-items: flex-start; }
+.mk-bubble { padding: 9px 14px; border-radius: 18px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mk-msg.mine .mk-bubble { background: var(--gs-dark, #073b2a); color: #fff; border-bottom-right-radius: 5px; }
+.mk-msg.theirs .mk-bubble { background: #fff; color: #17231c; border: 1px solid var(--gs-border, #dfe7df); border-bottom-left-radius: 5px; }
+.mk-msg small { margin: 3px 6px 0; color: var(--gs-muted, #65746b); font-size: 11px; }
+.mk-chat-composer { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 10px 14px; background: #fff; border-top: 1px solid var(--gs-border, #dfe7df); }
+.mk-chat-composer input { flex: 1; min-width: 0; padding: 11px 14px; border: 1px solid var(--gs-border, #dfe7df); border-radius: 999px; font: inherit; }
+.mk-chat-composer input:focus { outline: 2px solid var(--gs-dark, #073b2a); }
+.mk-chat-composer-note { margin: 0; border-radius: 0; }
+
+/* available today */
+.mk-avail-now { background: #e6ffc2; color: #2f5a00; font-weight: 700; }
+.mk-today { border-color: #cfe9a0; background: #f6ffe6; }
+
+/* help */
+.mk-faq { display: grid; gap: 8px; margin: 16px 0; }
+.mk-faq details { padding: 14px 18px; }
+.mk-faq summary { cursor: pointer; font-weight: 700; color: var(--gs-dark, #073b2a); }
+.mk-faq p { margin: 10px 0 0; line-height: 1.65; }
+
+@media (max-width: 860px) {
+  .mk-chat { min-height: calc(100dvh - 130px); border-inline: 0; }
+  .mk-chat-composer { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* ───────── Highlighted home sections (same lime as the search button) ───────── */
+.mk-highlight {
+  margin-block: 32px;
+  padding: 28px 24px 26px;
+  border-radius: 24px;
+  background: var(--gs-spark, #b5ff47);
+  box-shadow: 0 14px 36px rgba(120, 184, 50, 0.28);
+}
+
+.mk-highlight .mk-h2 { color: var(--gs-dark, #073b2a); }
+.mk-highlight .mk-muted { color: #24502f; }
+
+.mk-highlight .mk-link-btn {
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--gs-dark, #073b2a);
+  color: #fff;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.mk-highlight .mk-empty,
+.mk-highlight .mk-error-card {
+  background: rgba(255, 255, 255, 0.65);
+}
+
+@media (max-width: 600px) {
+  .mk-highlight { padding: 22px 14px 20px; border-radius: 18px; }
+}
+
+/* ───────── Notification bell: dark-green circle with a lime bell, perfectly centred ───────── */
+/* The navbar link rules (padding, colours, hover) also matched this link, which pushed the icon
+   off-centre. The extra selectors below are deliberately specific so they win. */
+.mk-bell,
+.gs-desktop-nav > a.mk-bell:not(.gs-button) {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  margin-inline: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--gs-dark, #073b2a);
+  color: var(--gs-spark, #b5ff47);
+  font-size: 0;
+  line-height: 0;
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.mk-bell svg {
+  display: block;
+  width: 21px;
+  height: 21px;
+  margin: 0;
+}
+
+.mk-bell:hover,
+.gs-desktop-nav > a.mk-bell:not(.gs-button):hover,
+.mk-bell:focus-visible {
+  background: var(--gs-spark, #b5ff47);
+  color: var(--gs-dark, #073b2a);
+  box-shadow: 0 6px 16px rgba(120, 184, 50, 0.4);
+  transform: translateY(-1px);
+}
+
+.mk-bell:focus-visible {
+  outline: 3px solid #78b832;
+  outline-offset: 2px;
+}
+
+.mk-bell b {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: #d92d20;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+
+/* ───────── Card sliders (home rows): swipe on phones, arrows on desktop ───────── */
+.mk-slider {
+  position: relative;
+}
+
+.mk-slider-track {
+  display: flex;
+  gap: 18px;
+  padding: 6px 2px 18px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-behavior: smooth;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mk-slider-track::-webkit-scrollbar {
+  display: none;
+}
+
+.mk-slider-track:focus-visible {
+  outline: 3px solid #78b832;
+  outline-offset: 2px;
+  border-radius: 14px;
+}
+
+.mk-slide {
+  display: flex;
+  flex: 0 0 min(320px, 84%);
+  scroll-snap-align: start;
+}
+
+.mk-slide > * {
+  width: 100%;
+  margin: 0;
+}
+
+.mk-slider-btn {
+  position: absolute;
+  top: calc(50% - 28px);
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0 0 4px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--gs-dark, #073b2a);
+  color: var(--gs-spark, #b5ff47);
+  font-size: 30px;
+  line-height: 1;
+  box-shadow: 0 8px 20px rgba(7, 59, 42, 0.3);
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.mk-slider-btn:hover {
+  background: #fff;
+  color: var(--gs-dark, #073b2a);
+  transform: scale(1.06);
+}
+
+.mk-slider-btn:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.mk-slider-btn.prev { left: -14px; }
+.mk-slider-btn.next { right: -14px; }
+
+/* On phones people swipe, and the next card peeks in as a hint. */
+@media (max-width: 860px) {
+  .mk-slider-btn { display: none; }
+  .mk-slide { flex-basis: 82%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-slider-track { scroll-behavior: auto; }
+}

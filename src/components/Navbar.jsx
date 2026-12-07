@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import NotificationBell from './NotificationBell'
+import UnreadBadge from './UnreadBadge'
 
 export default function Navbar() {
   const { user, logout, isAdmin } = useAuth()
@@ -62,8 +63,8 @@ export default function Navbar() {
   return (
     <header className="gs-header" ref={containerRef}>
       <div className="gs-container gs-navbar">
-        <Link to="/" className="gs-logo" aria-label="Gigspot home">
-          gigspot<span>.</span>
+        <Link to="/" className="gs-logo" aria-label="gigspot.in home">
+          gigspot<span>.in</span>
         </Link>
 
         <nav className="gs-desktop-nav" aria-label="Main navigation">
@@ -72,8 +73,11 @@ export default function Navbar() {
 
           {user ? (
             <>
-              <Link className="gs-button gs-button-spark" to="/post">Post a Gig</Link>
-              <NavLink to="/messages">Messages</NavLink>
+              <Link className="gs-button gs-button-spark" to="/post">
+                <span className="gs-cta-icon" aria-hidden="true">+</span>
+                Post a Gig
+              </Link>
+              <NavLink to="/messages">Messages<UnreadBadge /></NavLink>
               <NotificationBell />
 
               <div className="gs-menu-container">
@@ -117,8 +121,9 @@ export default function Navbar() {
             </>
           ) : (
             <>
-              <Link to="/signin">Sign in</Link>
+              <Link className="gs-signin" to="/signin">Sign in</Link>
               <Link className="gs-button gs-button-spark" to="/signup">
+                <span className="gs-cta-icon" aria-hidden="true">→</span>
                 Join free
               </Link>
             </>
@@ -133,7 +138,9 @@ export default function Navbar() {
           aria-expanded={openMenu === 'mobile'}
           aria-controls="gigspot-mobile-menu"
         >
-          {openMenu === 'mobile' ? 'Close' : 'Menu'}
+          <span className={`gs-burger ${openMenu === 'mobile' ? 'open' : ''}`} aria-hidden="true">
+            <i /><i /><i />
+          </span>
         </button>
       </div>
 

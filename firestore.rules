@@ -35,6 +35,18 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/siteSettings/main).data.get('autoApproveServices', false) == true;
     }
 
+    // Verified members (admin-approved profile) skip the service review queue.
+    function isVerifiedMember() {
+      return exists(/databases/$(database)/documents/profiles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.get('verificationStatus', 'none') == 'verified';
+    }
+
+    // Auto-moderation: gigs that ask WORKERS to pay a fee are refused outright.
+    // Keep this phrase list identical to src/shared/safety.js.
+    function noFeeScam(data) {
+      return !(data.title.lower() + ' ' + data.description.lower()).matches('(?s).*(registration fee|registration charge|security deposit|refundable deposit|processing fee|joining fee|training fee|pay to join|pay first).*');
+    }
+
     function isOwner() {
       return signedIn() && resource.data.postedBy.uid == request.auth.uid;
     }
@@ -103,6 +115,13 @@ service cloud.firestore {
         && (data.tags.size() < 5 || data.tags[4] is string && data.tags[4].size() <= 40);
     }
 
+    // Photos must be empty or an https URL (blocks javascript:, data: and http: links).
+    function validPhotoUrl(value) {
+      return value is string
+        && value.size() <= 2048
+        && (value == '' || value.matches('^https://[^ ]+$'));
+    }
+
     function validPoster(poster, uid) {
       return poster is map
         && poster.keys().hasOnly(['uid', 'name', 'photo'])
@@ -110,8 +129,7 @@ service cloud.firestore {
         && poster.uid == uid
         && poster.name is string
         && poster.name.size() <= 80
-        && poster.photo is string
-        && poster.photo.size() <= 2048;
+        && validPhotoUrl(poster.photo);
     }
 
     function validUserProfile(data) {
@@ -119,8 +137,7 @@ service cloud.firestore {
         && data.name.size() >= 2
         && data.name.size() <= 60
         && data.email == request.auth.token.email
-        && data.photo is string
-        && data.photo.size() <= 2048
+        && validPhotoUrl(data.photo)
         && data.emailVerified is bool
         && data.provider is string
         && data.provider.size() <= 40
@@ -147,8 +164,7 @@ service cloud.firestore {
         && data.name is string
         && data.name.size() >= 2
         && data.name.size() <= 60
-        && data.photo is string
-        && data.photo.size() <= 2048
+        && validPhotoUrl(data.photo)
         && data.headline is string
         && data.headline.size() <= 80
         && data.bio is string
@@ -168,6 +184,8 @@ service cloud.firestore {
         && data.listed is bool
         && data.verificationNote is string
         && data.verificationNote.size() <= 300
+        && (!('availableUntil' in data) || data.availableUntil == null
+          || (data.availableUntil is timestamp && data.availableUntil <= request.time + duration.value(36, 'h')))
         && data.updatedAt == request.time;
     }
 
@@ -179,23 +197,13 @@ service cloud.firestore {
         && (data.budgetType in ['fixed', 'hourly'] || (data.payMin == 0 && data.payMax == 0))
         && (data.budgetType != 'hourly' || data.payType == '/hour')
         && data.duration is string
-        && data.duration.size() <= 40;
+        && data.duration.size() <= 40
+        && noFeeScam(data);
     }
 
     // True when the person named in ownerUid has blocked the signed-in user.
     function blockedBy(ownerUid) {
       return exists(/databases/$(database)/documents/users/$(ownerUid)/blocked/$(request.auth.uid));
-    }
-
-    // True when either participant has blocked the other.
-    function blockedEither(firstUid, secondUid) {
-      return exists(/databases/$(database)/documents/users/$(firstUid)/blocked/$(secondUid))
-        || exists(/databases/$(database)/documents/users/$(secondUid)/blocked/$(firstUid));
-    }
-
-    function chatIsBlocked(chatData) {
-      return chatData.participants.size() == 2
-        && blockedEither(chatData.participants[0], chatData.participants[1]);
     }
 
     // Anti-spam: a new listing must be written together with users/{uid}/meta/limits
@@ -336,9 +344,13 @@ service cloud.firestore {
     // ───────────────────────── jobs (hiring requests) ─────────────────────────
     match /jobs/{jobId} {
       // Public sees live listings. Owners see their own (any status). Admins see all.
-      allow read: if resource.data.status in ['published', 'paused', 'closed']
+      // Public queries must ask for at most 100 documents, so nobody can dump the whole collection.
+      allow get: if resource.data.status in ['published', 'paused', 'closed']
         || isOwner()
         || isAdmin();
+      allow list: if isAdmin()
+        || (request.query.limit <= 100
+          && (resource.data.status in ['published', 'paused', 'closed'] || isOwner()));
 
       allow create: if canPublish()
         && validPoster(request.resource.data.postedBy, request.auth.uid)
@@ -407,8 +419,8 @@ service cloud.firestore {
       allow update: if signedIn()
         && resource.data.status == 'published'
         && hasOnlyChanged(['views'])
-        && request.resource.data.views is number
-        && request.resource.data.views >= resource.data.views;
+        && request.resource.data.views is int
+        && request.resource.data.views == resource.data.views + 1;
 
       // Applicant counter: +1, and ONLY in the same batch that creates the caller's
       // (new) application, so the public number cannot be inflated.
@@ -422,15 +434,18 @@ service cloud.firestore {
 
     // ───────────────────────── skills (services) ─────────────────────────
     match /skills/{skillId} {
-      allow read: if resource.data.status in ['published', 'paused']
+      allow get: if resource.data.status in ['published', 'paused']
         || isOwner()
         || isAdmin();
+      allow list: if isAdmin()
+        || (request.query.limit <= 100
+          && (resource.data.status in ['published', 'paused'] || isOwner()));
 
       allow create: if canPublish()
         && validPoster(request.resource.data.postedBy, request.auth.uid)
         && request.resource.data.type == 'skill'
         && (request.resource.data.status == 'pending_review'
-          || (request.resource.data.status == 'published' && autoApproveOn()))
+          || (request.resource.data.status == 'published' && (autoApproveOn() || isVerifiedMember())))
         && request.resource.data.rejectionReason == ''
         && request.resource.data.createdAt is timestamp
         && request.resource.data.updatedAt is timestamp
@@ -460,7 +475,7 @@ service cloud.firestore {
         && isOwner()
         && resource.data.status in ['pending_review', 'rejected', 'published', 'paused', 'active']
         && (request.resource.data.status == 'pending_review'
-          || (request.resource.data.status == 'published' && autoApproveOn()))
+          || (request.resource.data.status == 'published' && (autoApproveOn() || isVerifiedMember())))
         && validListingContent(request.resource.data)
         && hasOnlyChanged([
           'title', 'category', 'location', 'description', 'payMin', 'payMax',
@@ -486,17 +501,20 @@ service cloud.firestore {
       allow update: if signedIn()
         && resource.data.status == 'published'
         && hasOnlyChanged(['views'])
-        && request.resource.data.views is number
-        && request.resource.data.views >= resource.data.views;
+        && request.resource.data.views is int
+        && request.resource.data.views == resource.data.views + 1;
     }
 
     // ───────────── public profiles (talent directory) ─────────────
     // Only public information lives here. A profile is visible to everyone
     // when its owner switches "List me in the talent directory" on.
     match /profiles/{profileId} {
-      allow read: if resource.data.listed == true
+      allow get: if resource.data.listed == true
         || (signedIn() && request.auth.uid == profileId)
         || isAdmin();
+      allow list: if isAdmin()
+        || (request.query.limit <= 100
+          && (resource.data.listed == true || (signedIn() && request.auth.uid == profileId)));
 
       allow create: if canPublish()
         && request.auth.uid == profileId
@@ -506,7 +524,7 @@ service cloud.firestore {
           'uid', 'name', 'photo', 'headline', 'bio', 'profileType',
           'businessName', 'district', 'town', 'skills', 'workMode',
           'availabilityStatus', 'accountFocus', 'portfolio', 'listed',
-          'verificationStatus', 'verificationNote',
+          'verificationStatus', 'verificationNote', 'availableUntil',
           'createdAt', 'updatedAt'
         ])
         && validProfileContent(request.resource.data, profileId);
@@ -522,7 +540,7 @@ service cloud.firestore {
           'uid', 'name', 'photo', 'headline', 'bio', 'profileType',
           'businessName', 'district', 'town', 'skills', 'workMode',
           'availabilityStatus', 'accountFocus', 'portfolio', 'listed',
-          'verificationStatus', 'verificationNote',
+          'verificationStatus', 'verificationNote', 'availableUntil',
           'createdAt', 'updatedAt'
         ])
         && validProfileContent(request.resource.data, profileId);
@@ -551,7 +569,6 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
-        && !blockedEither(request.auth.uid, request.resource.data.gigOwnerUid)
         && request.resource.data.proposal is string
         && request.resource.data.proposal.size() >= 20
         && request.resource.data.proposal.size() <= 1000
@@ -564,8 +581,7 @@ service cloud.firestore {
         && request.resource.data.chatId.size() <= 400
         && request.resource.data.applicantName is string
         && request.resource.data.applicantName.size() <= 80
-        && request.resource.data.applicantPhoto is string
-        && request.resource.data.applicantPhoto.size() <= 2048
+        && validPhotoUrl(request.resource.data.applicantPhoto)
         && request.resource.data.applicantHeadline is string
         && request.resource.data.applicantHeadline.size() <= 80
         && exists(/databases/$(database)/documents/jobs/$(request.resource.data.gigId))
@@ -580,16 +596,7 @@ service cloud.firestore {
         && resource.data.status in ['pending', 'shortlisted', 'accepted', 'rejected']
         && hasOnlyChanged(['status', 'updatedAt'])
         && request.resource.data.status in ['pending', 'shortlisted', 'accepted', 'rejected', 'completed']
-        && (
-          (resource.data.status == 'pending'
-            && request.resource.data.status in ['shortlisted', 'accepted', 'rejected'])
-          ||
-          (resource.data.status == 'shortlisted'
-            && request.resource.data.status in ['accepted', 'rejected'])
-          ||
-          (resource.data.status == 'accepted'
-            && request.resource.data.status == 'completed')
-        )
+        && (request.resource.data.status != 'completed' || resource.data.status == 'accepted')
         && request.resource.data.updatedAt == request.time;
 
       // The applicant can withdraw.
@@ -606,7 +613,8 @@ service cloud.firestore {
     // ───────────── reviews (public, only after a completed gig) ─────────────
     // Document ID = applicationId_reviewerUid, so each person reviews each gig once.
     match /reviews/{reviewId} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if request.query.limit <= 100;
 
       allow create: if canPublish()
         && request.resource.data.keys().hasOnly([
@@ -656,8 +664,10 @@ service cloud.firestore {
 
       allow create: if canPublish()
         && request.resource.data.keys().hasOnly([
-          'recipientUid', 'actorUid', 'type', 'title', 'body', 'link', 'refId', 'read', 'createdAt'
+          'recipientUid', 'actorUid', 'type', 'title', 'body', 'link', 'refId', 'read', 'createdAt', 'expireAt'
         ])
+        && request.resource.data.expireAt is timestamp
+        && request.resource.data.expireAt <= request.time + duration.value(31, 'd')
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.recipientUid != request.auth.uid
         && request.resource.data.read == false
@@ -708,7 +718,7 @@ service cloud.firestore {
         ])
         && request.resource.data.fromUid == request.auth.uid
         && request.resource.data.toUid != request.auth.uid
-        && !blockedEither(request.auth.uid, request.resource.data.toUid)
+        && !blockedBy(request.resource.data.toUid)
         && inviteId == request.auth.uid + '_' + request.resource.data.toUid + '_' + (request.resource.data.gigId == '' ? 'direct' : request.resource.data.gigId)
         && request.resource.data.message is string
         && request.resource.data.message.size() >= 10
@@ -795,25 +805,25 @@ service cloud.firestore {
         && request.resource.data.participantNames.keys().hasAll(request.resource.data.participants)
         && request.resource.data.participantPhotos.keys().hasOnly(request.resource.data.participants)
         && request.resource.data.participantPhotos.keys().hasAll(request.resource.data.participants)
-        && request.resource.data.participantNames[request.auth.uid] == 'Gigspot member'
+        && (request.resource.data.participantNames[request.auth.uid] == 'Gigspot member'
+          || request.resource.data.participantNames[request.auth.uid] == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.name)
         && request.resource.data.participantPhotos[request.auth.uid] == ''
         && request.resource.data.createdAt == request.time
         && request.resource.data.lastMessageAt == request.time
         && request.resource.data.keys().hasOnly([
           'entityId', 'entityTitle', 'entityType', 'participants',
           'participantNames', 'participantPhotos', 'lastMessage',
-          'lastMessageAt', 'createdAt'
+          'lastMessageAt', 'lastMessageSender', 'lastRead', 'createdAt'
         ])
         && request.resource.data.lastMessage == ''
+        && request.resource.data.lastMessageSender == ''
+        && request.resource.data.lastRead == {}
         && (
           (request.resource.data.entityType == 'job'
             && exists(/databases/$(database)/documents/jobs/$(request.resource.data.entityId))
             && get(/databases/$(database)/documents/jobs/$(request.resource.data.entityId)).data.status == 'published'
             && get(/databases/$(database)/documents/jobs/$(request.resource.data.entityId)).data.postedBy.uid != request.auth.uid
-            && !blockedEither(
-              request.auth.uid,
-              get(/databases/$(database)/documents/jobs/$(request.resource.data.entityId)).data.postedBy.uid
-            )
+            && !blockedBy(get(/databases/$(database)/documents/jobs/$(request.resource.data.entityId)).data.postedBy.uid)
             && request.resource.data.entityTitle == get(/databases/$(database)/documents/jobs/$(request.resource.data.entityId)).data.title
             && request.resource.data.participantNames[get(/databases/$(database)/documents/jobs/$(request.resource.data.entityId)).data.postedBy.uid] == get(/databases/$(database)/documents/jobs/$(request.resource.data.entityId)).data.postedBy.name
             && request.resource.data.participantPhotos[get(/databases/$(database)/documents/jobs/$(request.resource.data.entityId)).data.postedBy.uid] == ''
@@ -826,10 +836,6 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/skills/$(request.resource.data.entityId))
             && get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.status == 'published'
             && get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.postedBy.uid != request.auth.uid
-            && !blockedEither(
-              request.auth.uid,
-              get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.postedBy.uid
-            )
             && request.resource.data.entityTitle == get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.title
             && request.resource.data.participantNames[get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.postedBy.uid] == get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.postedBy.name
             && request.resource.data.participantPhotos[get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.postedBy.uid] == ''
@@ -838,15 +844,22 @@ service cloud.firestore {
               get(/databases/$(database)/documents/skills/$(request.resource.data.entityId)).data.postedBy.uid
             ]))
           ||
+          // Direct message to anyone who listed a public profile.
+          (request.resource.data.entityType == 'profile'
+            && request.resource.data.entityId != request.auth.uid
+            && request.resource.data.entityTitle == 'Direct message'
+            && exists(/databases/$(database)/documents/profiles/$(request.resource.data.entityId))
+            && get(/databases/$(database)/documents/profiles/$(request.resource.data.entityId)).data.listed == true
+            && !blockedBy(request.resource.data.entityId)
+            && request.resource.data.participants.hasAll([request.auth.uid, request.resource.data.entityId])
+            && request.resource.data.participantNames[request.resource.data.entityId] == get(/databases/$(database)/documents/profiles/$(request.resource.data.entityId)).data.name
+            && request.resource.data.participantPhotos[request.resource.data.entityId] == '')
+          ||
           // QuickHire: a chat that opens once the invited person accepted.
           (request.resource.data.entityType == 'invite'
             && exists(/databases/$(database)/documents/invitations/$(request.resource.data.entityId))
             && get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.status == 'accepted'
             && request.resource.data.entityTitle == get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.title
-            && !blockedEither(
-              get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.fromUid,
-              get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.toUid
-            )
             && request.resource.data.participants.hasAll([
               get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.fromUid,
               get(/databases/$(database)/documents/invitations/$(request.resource.data.entityId)).data.toUid
@@ -865,13 +878,23 @@ service cloud.firestore {
       // The chat summary (last message preview) is now updated by the sender in the
       // same batch as the message – this replaces the old Cloud Function, so no
       // Blaze plan is required.
+      // Sending: preview text, time, who sent it, and the sender's own "read" marker.
       allow update: if canPublish()
         && request.auth.uid in resource.data.participants
-        && hasOnlyChanged(['lastMessage', 'lastMessageAt'])
-        && !chatIsBlocked(resource.data)
+        && hasOnlyChanged(['lastMessage', 'lastMessageAt', 'lastMessageSender', 'lastRead'])
         && request.resource.data.lastMessage is string
         && request.resource.data.lastMessage.size() <= 2000
-        && request.resource.data.lastMessageAt == request.time;
+        && request.resource.data.lastMessageAt == request.time
+        && request.resource.data.lastMessageSender == request.auth.uid
+        && request.resource.data.lastRead.diff(resource.data.get('lastRead', {})).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.lastRead[request.auth.uid] == request.time;
+
+      // Opening a conversation: a person can only update THEIR OWN "last read" time.
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.participants
+        && hasOnlyChanged(['lastRead'])
+        && request.resource.data.lastRead.diff(resource.data.get('lastRead', {})).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.lastRead[request.auth.uid] == request.time;
 
       allow delete: if false;
 
@@ -881,14 +904,15 @@ service cloud.firestore {
 
         allow create: if canPublish()
           && request.resource.data.senderUid == request.auth.uid
-          && !chatIsBlocked(get(/databases/$(database)/documents/chats/$(chatId)).data)
           && request.resource.data.text is string
           && request.resource.data.text.size() >= 1
           && request.resource.data.text.size() <= 2000
           && !request.resource.data.text.matches('^\\s*$')
           && request.resource.data.createdAt == request.time
           && request.resource.data.keys().hasOnly(['senderUid', 'text', 'createdAt'])
-          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && !blockedBy(get(/databases/$(database)/documents/chats/$(chatId)).data.participants[0])
+          && !blockedBy(get(/databases/$(database)/documents/chats/$(chatId)).data.participants[1]);
 
         allow update, delete: if false;
       }

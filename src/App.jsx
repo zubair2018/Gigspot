@@ -1,11 +1,16 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { SavedListingsProvider } from './context/SavedListingsContext'
+import { MessagesProvider } from './context/MessagesContext'
 import Navbar from './components/Navbar'
 import BottomNav from './components/BottomNav'
 import SiteBanner from './components/SiteBanner'
+import UnreadBanner from './components/UnreadBanner'
+import NotFound from './pages/NotFound'
+import { applyMeta } from './shared/pageTitle'
+import { getRouteMeta } from './shared/routeMeta'
 import Home from './pages/Home'
 
 // Every page except Home is loaded only when the visitor opens it.
@@ -29,6 +34,7 @@ const ProfileEdit = lazy(() => import('./pages/ProfileEdit'))
 const PublicProfile = lazy(() => import('./pages/PublicProfile'))
 const Notifications = lazy(() => import('./pages/Notifications'))
 const Legal = lazy(() => import('./pages/Legal'))
+const Help = lazy(() => import('./pages/Help'))
 
 import './gigspot.css'
 import './marketplace.css'
@@ -41,7 +47,9 @@ export default function App() {
     <AuthProvider>
       <SavedListingsProvider>
         <BrowserRouter>
-          <Shell />
+          <MessagesProvider>
+            <Shell />
+          </MessagesProvider>
         </BrowserRouter>
       </SavedListingsProvider>
     </AuthProvider>
@@ -52,9 +60,15 @@ function Shell() {
   const { pathname } = useLocation()
   const inAdmin = pathname.startsWith('/admin')
 
+  // Tab title, description and noindex for every page, from one table (src/shared/routeMeta.js).
+  useEffect(() => {
+    applyMeta(getRouteMeta(pathname))
+  }, [pathname])
+
   return (
     <>
       {!inAdmin && <SiteBanner />}
+      {!inAdmin && <UnreadBanner />}
       {!inAdmin && <Navbar />}
       {!inAdmin && <BottomNav />}
 
@@ -72,6 +86,7 @@ function Shell() {
         <Route path="/u/:uid" element={<PublicProfile />} />
         <Route path="/business/:uid" element={<PublicProfile />} />
 
+        <Route path="/help" element={<Help />} />
         <Route path="/terms" element={<Legal page="terms" />} />
         <Route path="/privacy" element={<Legal page="privacy" />} />
         <Route path="/safety" element={<Legal page="safety" />} />
@@ -95,7 +110,7 @@ function Shell() {
 
         <Route path="/saved" element={<RequireUser><SavedJobs /></RequireUser>} />
         <Route path="/messages" element={<RequireUser><Messages /></RequireUser>} />
-        <Route path="/chat/:chatId" element={<RequireUser verified><Chat /></RequireUser>} />
+        <Route path="/chat/:chatId" element={<RequireUser><Chat /></RequireUser>} />
 
         <Route
           path="/admin/*"
@@ -108,7 +123,7 @@ function Shell() {
           }
         />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
       </Suspense>
     </>

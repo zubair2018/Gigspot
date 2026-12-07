@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { getSkill, updateSkill } from '../firebase/db'
-import { formFromListing, listingPayload } from '../shared/listingform'
+import { formFromListing, listingPayload } from '../shared/listingForm'
 import { validateListing } from '../shared/validation'
 import { EditLayout, LoadingScreen } from './EditJob'
 

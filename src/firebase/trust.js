@@ -65,7 +65,7 @@ export async function submitReview({ application, reviewer, role, rating, commen
     gigTitle: application.gigTitle.slice(0, 120),
     reviewerUid: reviewer.uid,
     revieweeUid,
-    reviewerName: (reviewer.displayName || 'Gigspot member').slice(0, 80),
+    reviewerName: (reviewer.displayName || 'gigspot.in member').slice(0, 80),
     reviewerRole: role,
     rating: Number(rating),
     comment: (comment || '').trim().slice(0, 600),
@@ -119,7 +119,7 @@ export const inviteId = (fromUid, toUid, gigId) => `${fromUid}_${toUid}_${gigId 
 export async function sendInvitation({ from, toProfile, gig = null, message }) {
   const gigId = gig?.id || ''
   const id = inviteId(from.uid, toProfile.uid, gigId)
-  const fromName = (from.displayName || 'Gigspot member').slice(0, 80)
+  const fromName = (from.displayName || 'gigspot.in member').slice(0, 80)
   const title = gig ? gig.title.slice(0, 120) : 'Direct invitation'
 
   const batch = writeBatch(db)
@@ -127,7 +127,7 @@ export async function sendInvitation({ from, toProfile, gig = null, message }) {
     fromUid: from.uid,
     toUid: toProfile.uid,
     fromName,
-    toName: (toProfile.name || 'Gigspot member').slice(0, 80),
+    toName: (toProfile.name || 'gigspot.in member').slice(0, 80),
     title,
     gigId,
     message: message.trim().slice(0, 600),

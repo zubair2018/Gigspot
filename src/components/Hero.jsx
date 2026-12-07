@@ -104,7 +104,7 @@ export default function Hero({ onSearch, activeQuery = '' }) {
       </div>
 
       <Link className="gs-hero-bottom-link" to="/signup?intent=freelancer">
-        Have a skill to share? Join Gigspot →
+        Have a skill to share? Join gigspot.in →
       </Link>
     </section>
   )

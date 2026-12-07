@@ -4,6 +4,8 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   build: {
+    // Never ship source maps: they would expose the original source code to anyone.
+    sourcemap: false,
     rollupOptions: {
       output: {
         // Big libraries get their own files: browsers cache them separately,

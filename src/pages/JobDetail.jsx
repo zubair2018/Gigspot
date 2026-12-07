@@ -451,10 +451,10 @@ export default function JobDetail() {
                 >
                   {listing.postedBy?.uid ? (
                     <Link to={`/u/${listing.postedBy.uid}`} className="underline">
-                      {listing.postedBy?.name || 'Gigspot member'}
+                      {listing.postedBy?.name || 'gigspot.in member'}
                     </Link>
                   ) : (
-                    listing.postedBy?.name || 'Gigspot member'
+                    listing.postedBy?.name || 'gigspot.in member'
                   )}
                 </p>
 

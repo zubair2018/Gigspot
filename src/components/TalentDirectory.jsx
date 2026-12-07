@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { listProfiles } from '../firebase/db'
 import { AVAILABILITY_STATUS, WORK_MODES, formatLocation } from '../shared/constants'
+import { isAvailableToday } from '../shared/chat'
 import { matchesProfileSearch } from '../shared/search'
 
 const MAX_AUTO_LOADED = 200
@@ -28,6 +29,7 @@ export function ProfileCard({ profile }) {
       {profile.headline && <p className="mk-headline">{profile.headline}</p>}
 
       <div className="mk-chips">
+        {isAvailableToday(profile) && <span className="mk-chip mk-avail-now">⚡ Available today</span>}
         <span className={`mk-chip mk-avail mk-avail-${profile.availabilityStatus}`}>
           {AVAILABILITY_STATUS[profile.availabilityStatus]}
         </span>

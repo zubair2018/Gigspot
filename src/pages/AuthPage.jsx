@@ -120,8 +120,8 @@ export default function AuthPage({ mode = 'signin', internalOnly = false }) {
         return
       }
 
-      if (form.password.length < 6) {
-        setError('Use a password containing at least 6 characters.')
+      if (form.password.length < 10 || !/[A-Za-z]/.test(form.password) || !/[0-9]/.test(form.password)) {
+        setError('Use a password with at least 10 characters, including letters and numbers.')
         return
       }
 
@@ -309,7 +309,7 @@ export default function AuthPage({ mode = 'signin', internalOnly = false }) {
                   value={form.password}
                   onChange={updateField}
                   autoComplete={signup ? 'new-password' : 'current-password'}
-                  minLength={signup ? 6 : undefined}
+                  minLength={signup ? 10 : undefined}
                   maxLength={128}
                   required
                 />
@@ -332,7 +332,7 @@ export default function AuthPage({ mode = 'signin', internalOnly = false }) {
                 </label>
 
                 <p className="gs-auth-hint">
-                  Use at least 6 characters and a password you do not use
+                  Use at least 10 characters with letters and numbers, and a password you do not use
                   for another account.
                 </p>
               </>
@@ -379,7 +379,7 @@ export default function AuthPage({ mode = 'signin', internalOnly = false }) {
             ) : (
               <>
                 <p>
-                  {signup ? 'Already a member?' : 'New to Gigspot.in?'}{' '}
+                  {signup ? 'Already a member?' : 'New to Gigspot?'}{' '}
                   <Link to={signup ? '/signin' : '/signup'}>
                     {signup ? 'Sign in' : 'Create an account'}
                   </Link>

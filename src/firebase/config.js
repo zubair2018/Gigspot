@@ -1,4 +1,5 @@
 import { initializeApp } from 'firebase/app'
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check'
 import { getAuth, GoogleAuthProvider } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
 
@@ -20,6 +21,22 @@ if (missingConfig.length) {
 }
 
 const app = initializeApp(firebaseConfig)
+
+// App Check proves requests come from YOUR website, not a script or a copied API key.
+// It switches on only when VITE_RECAPTCHA_SITE_KEY is set (see README → Security).
+const appCheckKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY
+
+if (appCheckKey) {
+  if (import.meta.env.DEV) {
+    // Prints a debug token in the browser console; register it in Firebase Console → App Check.
+    self.FIREBASE_APPCHECK_DEBUG_TOKEN = true
+  }
+
+  initializeAppCheck(app, {
+    provider: new ReCaptchaV3Provider(appCheckKey),
+    isTokenAutoRefreshEnabled: true,
+  })
+}
 
 export const auth = getAuth(app)
 export const db = getFirestore(app)

@@ -1,3 +1,4 @@
+import { looksLikeFeeScam } from './safety.js'
 import {
   ACCOUNT_FOCUS,
   AVAILABILITY_STATUS,
@@ -161,6 +162,10 @@ export function validateListing(form, type = 'job') {
     if (maximumPay > 1000000000) {
       return 'Pay values must be less than ₹1,000,000,000.'
     }
+  }
+
+  if (type === 'job' && looksLikeFeeScam(`${form.title} ${form.description}`)) {
+    return 'Gigs that ask workers to pay a fee or deposit are not allowed on GigSpot.'
   }
 
   if (type === 'job') {
