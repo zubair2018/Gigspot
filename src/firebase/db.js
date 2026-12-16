@@ -142,6 +142,8 @@ const DEFAULT_SETTINGS = {
   announcementText: '',
   announcementTone: 'info',
   autoApproveServices: false,
+  // Verification will be a paid feature later. While false, nobody can request it.
+  verificationOpen: false,
 }
 let settingsCache = null
 

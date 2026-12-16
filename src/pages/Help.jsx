@@ -14,7 +14,7 @@ const FAQ = [
   ['What is the “Available today” board?',
     'A live list of people who said they are free to work today. The status switches itself off at midnight, so it is never out of date.'],
   ['What does the Verified badge mean?',
-    'An administrator checked the details the person submitted. Request it from your profile page. It does not guarantee quality or safety, so still read reviews.'],
+    'An administrator checked the details the person submitted. Verification will soon be available as a paid option for people and businesses who want extra trust. It does not guarantee quality or safety, so still read reviews.'],
   ['Who can read my messages?',
     'Only you and the person you are talking to. Messages are never public. Administrators look at a conversation only to investigate a report.'],
   ['Someone is asking me to pay to get a job.',

@@ -58,7 +58,7 @@ No Cloud Functions are used, so the free Spark plan is enough.
 
 ## Admin dashboard
 
-Open `/admin` while signed in. It also handles verification requests and safety reports. To become an admin: Firebase Console → Firestore → create collection `admins` → add a document whose **ID is your UID** (shown on the access-denied screen). Refresh.
+Open the admin address while signed in. It is **not** `/admin`: the default is `/gs-console-4x9q`, and you should set your own secret one with the `VITE_ADMIN_PATH` environment variable in Vercel (letters, numbers, `-`, `_`; 4 to 60 characters), then redeploy. Hiding the address only avoids casual visitors; the real protection is `firestore.rules`. It also handles verification requests and safety reports. To become an admin: Firebase Console → Firestore → create collection `admins` → add a document whose **ID is your UID** (shown on the access-denied screen). Refresh.
 
 ## Security
 
@@ -109,7 +109,7 @@ What is already automatic:
 - Fee-scam gigs ("registration fee", "security deposit"...) are refused by the rules, so a moderator never sees them.
 - Services from **Verified** members publish instantly; only unverified members wait for review. Verification therefore shrinks your queue as you grow.
 - Duplicate listings, spam bursts (30 s limit), inflated counters and fake reviews are blocked by the rules.
-- Reports, verification requests and pending services are three queues in `/admin` with bulk actions, CSV export and an audit log.
+- Reports, verification requests and pending services are three queues in the admin console with bulk actions, CSV export and an audit log.
 - The Help centre (`/help`), Safety guidelines and in-app Report/Block answer most questions without you.
 - Notifications delete themselves: in Firestore → **TTL** add a policy for collection group `notifications`, field `expireAt`.
 - Hosting and database scale by themselves (Vercel CDN, Firestore). There are no servers to run.
@@ -118,3 +118,20 @@ Suggested routine: 15 minutes a day: Reports → Verification → Services queue
 
 Hire or automate next when: reports exceed ~50 a week (part-time moderator), you want email alerts for messages and applicants
 (Cloud Functions + the Blaze plan, with budget alerts), or you introduce payments (server-side only; see Security).
+
+## Admin console
+
+Open it at your secret address (see **Admin console** above). Press `/` anywhere to search.
+
+| Section | What you can do |
+| --- | --- |
+| Overview | Needs-attention alerts, growth cards with trends, daily activity chart, signup-to-completed-gig funnel, demand vs supply by district, marketplace health, review queue, live feed of every move |
+| Services / Gigs | Approve, reject, suspend, restore, feature, delete, edit wording, bulk actions, CSV export |
+| Reports / Verification | Handle safety reports (suspend a listing or ban its owner) and verification requests |
+| Users / Talent profiles | Ban, notes, password-reset email, full activity counts, grant or remove the Verified badge, hide from the directory |
+| Applications / Reviews / Invitations | Read-only view of every application and invitation, and removal of abusive reviews |
+| Activity log | Every admin action, permanent, searchable, filterable, exportable |
+| Team & launch | Your launch checklist, the admin team, shortcuts to Firebase / Vercel / API key, document counts |
+| Site settings | Announcement banner, auto-approve services, accept verification requests (off until verification becomes a paid feature) |
+
+Private chats are deliberately **not** visible to administrators.

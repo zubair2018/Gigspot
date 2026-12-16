@@ -17,15 +17,6 @@ const SOCIALS = {
     label: 'Facebook',
     icon: <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />,
   },
-  whatsapp: {
-    label: 'WhatsApp',
-    icon: (
-      <>
-        <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z" />
-        <path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1.2-1.4-2-1-.8.8a3.5 3.5 0 0 1-1.8-1.8l.8-.8-1-2z" />
-      </>
-    ),
-  }
 }
 
 // Only real https links are ever rendered (nothing else can become a clickable link).

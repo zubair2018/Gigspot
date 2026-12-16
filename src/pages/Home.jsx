@@ -15,16 +15,32 @@ import { recommendGigs } from '../shared/search'
 export default function Home() {
   const navigate = useNavigate()
   const { user } = useAuth()
-  const { jobs, skills, jobsLoading, skillsLoading, jobsError, skillsError, refresh } = useMarketplace()
+  const { jobs, skills, jobsLoading, skillsLoading, jobsError, skillsError, refresh } = useMarketplace(12)
 
   const [featured, setFeatured] = useState([])
   const [availableToday, setAvailableToday] = useState([])
   const [profile, setProfile] = useState(undefined)
 
+  // The two extra rows are below the fold, so they load when the browser is idle. The main
+  // listings get the connection first, which makes the page feel faster.
   useEffect(() => {
     let mounted = true
-    getFeaturedGigs(6).then(list => mounted && setFeatured(list)).catch(() => {})
-    listAvailableToday(8).then(list => mounted && setAvailableToday(list)).catch(() => {})
+    const whenIdle = window.requestIdleCallback || (callback => window.setTimeout(callback, 700))
+    const cancelIdle = window.cancelIdleCallback || window.clearTimeout
+
+    const handle = whenIdle(() => {
+      getFeaturedGigs(6).then(list => mounted && setFeatured(list)).catch(() => {})
+      listAvailableToday(8).then(list => mounted && setAvailableToday(list)).catch(() => {})
+    })
+
+    return () => {
+      mounted = false
+      cancelIdle(handle)
+    }
+  }, [])
+
+  useEffect(() => {
+    let mounted = true
 
     if (user) {
       getProfile(user.uid).then(found => mounted && setProfile(found)).catch(() => mounted && setProfile(null))

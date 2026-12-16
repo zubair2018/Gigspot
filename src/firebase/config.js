@@ -1,6 +1,12 @@
 import { initializeApp } from 'firebase/app'
 import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check'
-import { getAuth, GoogleAuthProvider } from 'firebase/auth'
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  GoogleAuthProvider,
+  indexedDBLocalPersistence,
+  initializeAuth,
+} from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
 
 const firebaseConfig = {
@@ -38,7 +44,12 @@ if (appCheckKey) {
   })
 }
 
-export const auth = getAuth(app)
+// initializeAuth WITHOUT the popup resolver: getAuth() would make phones (Android, iPhone, Safari)
+// download Google's sign-in iframe and scripts on EVERY page load. The resolver is now passed
+// only when someone actually clicks "Continue with Google" (see AuthContext).
+export const auth = initializeAuth(app, {
+  persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+})
 export const db = getFirestore(app)
 
 export const googleProvider = new GoogleAuthProvider()

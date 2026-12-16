@@ -99,7 +99,7 @@ export default function Chat() {
       console.error('Message send error:', sendError)
       setError(
         sendError?.code === 'permission-denied'
-          ? 'This message could not be sent. Check that your email is verified and that you have not been blocked.'
+          ? 'This message could not be sent. Check that your email is verified, that you have not been blocked, and that you are not sending too fast.'
           : 'Unable to send your message. Please try again.',
       )
     } finally {

@@ -35,6 +35,12 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/siteSettings/main).data.get('autoApproveServices', false) == true;
     }
 
+    // Verification requests are closed until an admin opens them (Site settings). It will become a paid feature.
+    function verificationOpen() {
+      return exists(/databases/$(database)/documents/siteSettings/main)
+        && get(/databases/$(database)/documents/siteSettings/main).data.get('verificationOpen', false) == true;
+    }
+
     // Verified members (admin-approved profile) skip the service review queue.
     function isVerifiedMember() {
       return exists(/databases/$(database)/documents/profiles/$(request.auth.uid))
@@ -245,7 +251,7 @@ service cloud.firestore {
     // ───────────────────────── admin-only data ─────────────────────────
     // Created by hand in the Firebase Console: admins/{uid} with any field.
     match /admins/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
       allow write: if false;
     }
 
@@ -519,7 +525,8 @@ service cloud.firestore {
       allow create: if canPublish()
         && request.auth.uid == profileId
         && request.resource.data.createdAt == request.time
-        && request.resource.data.verificationStatus in ['none', 'pending']
+        && (request.resource.data.verificationStatus == 'none'
+          || (request.resource.data.verificationStatus == 'pending' && verificationOpen()))
         && request.resource.data.keys().hasOnly([
           'uid', 'name', 'photo', 'headline', 'bio', 'profileType',
           'businessName', 'district', 'town', 'skills', 'workMode',
@@ -535,7 +542,8 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt
         && (request.resource.data.verificationStatus == resource.data.get('verificationStatus', 'none')
           || (resource.data.get('verificationStatus', 'none') in ['none', 'rejected']
-            && request.resource.data.verificationStatus == 'pending'))
+            && request.resource.data.verificationStatus == 'pending'
+            && verificationOpen()))
         && request.resource.data.keys().hasOnly([
           'uid', 'name', 'photo', 'headline', 'bio', 'profileType',
           'businessName', 'district', 'town', 'skills', 'workMode',
@@ -614,7 +622,7 @@ service cloud.firestore {
     // Document ID = applicationId_reviewerUid, so each person reviews each gig once.
     match /reviews/{reviewId} {
       allow get: if true;
-      allow list: if request.query.limit <= 100;
+      allow list: if isAdmin() || request.query.limit <= 100;
 
       allow create: if canPublish()
         && request.resource.data.keys().hasOnly([
@@ -885,6 +893,7 @@ service cloud.firestore {
         && request.resource.data.lastMessage is string
         && request.resource.data.lastMessage.size() <= 2000
         && request.resource.data.lastMessageAt == request.time
+        && (resource.data.lastMessage == '' || request.time > resource.data.lastMessageAt + duration.value(1, 's'))
         && request.resource.data.lastMessageSender == request.auth.uid
         && request.resource.data.lastRead.diff(resource.data.get('lastRead', {})).affectedKeys().hasOnly([request.auth.uid])
         && request.resource.data.lastRead[request.auth.uid] == request.time;

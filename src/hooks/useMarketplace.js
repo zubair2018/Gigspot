@@ -29,7 +29,8 @@ function orderListings(listings) {
   })
 }
 
-export function useMarketplace() {
+// pageSize: how many listings of each kind to fetch first. The home page needs fewer than Explore.
+export function useMarketplace(pageSize = PAGE_SIZE) {
   const [jobs, setJobs] = useState([])
   const [skills, setSkills] = useState([])
   const [jobsLoading, setJobsLoading] = useState(true)
@@ -54,7 +55,7 @@ export function useMarketplace() {
 
     const loadSource = async (kind, setter, errorSetter, loadingSetter) => {
       try {
-        const page = await getMarketplacePage(kind, null, PAGE_SIZE)
+        const page = await getMarketplacePage(kind, null, pageSize)
         if (currentRequest !== requestId.current) return
         setter(orderListings(page.items))
         cursors.current[kind] = page.cursor
@@ -71,7 +72,7 @@ export function useMarketplace() {
       loadSource('jobs', setJobs, setJobsError, setJobsLoading),
       loadSource('skills', setSkills, setSkillsError, setSkillsLoading),
     ])
-  }, [])
+  }, [pageSize])
 
   const loadMore = useCallback(async kind => {
     if (!['jobs', 'skills'].includes(kind) || !hasMore[kind] || loadingMore[kind]) return
@@ -80,7 +81,7 @@ export function useMarketplace() {
     setLoadingMore(current => ({ ...current, [kind]: true }))
 
     try {
-      const page = await getMarketplacePage(kind, cursors.current[kind], PAGE_SIZE)
+      const page = await getMarketplacePage(kind, cursors.current[kind], pageSize)
       if (currentRequest !== requestId.current) return
       const setter = kind === 'jobs' ? setJobs : setSkills
       setter(current => orderListings([...current, ...page.items]))
@@ -95,7 +96,7 @@ export function useMarketplace() {
         setLoadingMore(current => ({ ...current, [kind]: false }))
       }
     }
-  }, [hasMore, loadingMore])
+  }, [hasMore, loadingMore, pageSize])
 
   useEffect(() => {
     refresh()

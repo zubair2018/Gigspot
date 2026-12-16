@@ -163,7 +163,7 @@ export const ACCOUNT_FOCUS = {
 }
 
 export const PROFILE_TYPES = {
-  individual: 'Individual',
+  individual: 'Freelancer', // stored as 'individual'; only the label changed
   business: 'Business',
 }
 

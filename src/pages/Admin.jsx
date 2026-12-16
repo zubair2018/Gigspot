@@ -7,10 +7,10 @@ import {
   decideVerification,
   deleteListing,
   deleteUserProfile,
+  editListingContent,
   getAdminPrefs,
-  getOverview,
-  getUserStats,
-  listAudit,
+  getAttentionCounts,
+  getFullUserStats,
   listListings,
   listReports,
   listUsers,
@@ -25,21 +25,53 @@ import {
   setUserBanned,
   suspendReportedListing,
 } from '../admin/adminService'
+import AdminOverview from '../admin/AdminOverview'
+import AdminTeam from '../admin/AdminTeam'
+import QuickFind from '../admin/QuickFind'
+import { ActivityView, ApplicationsView, InvitationsView, ProfilesView, ReviewsView } from '../admin/AdminLists'
+import { Drawer, Pill, downloadCSV, errText, fmtDate, fmtDateTime, label, useBusy } from '../admin/Ui'
 import { CATEGORIES, REPORT_REASONS } from '../shared/constants'
 import { formatPay } from '../shared/format'
 import '../admin/admin.css'
 
-const NAV = [
-  { id: 'overview', label: 'Overview', icon: '◧' },
-  { id: 'services', label: 'Services', icon: '✦' },
-  { id: 'jobs', label: 'Hiring requests', icon: '▤' },
-  { id: 'users', label: 'Users', icon: '☺' },
-  { id: 'verification', label: 'Verification', icon: '✔' },
-  { id: 'reports', label: 'Reports', icon: '⚑' },
-  { id: 'activity', label: 'Activity log', icon: '≡' },
-  { id: 'settings', label: 'Site settings', icon: '⚙' },
-  { id: 'customize', label: 'Customize', icon: '◐' },
+const NAV_GROUPS = [
+  { title: 'Dashboard', items: [{ id: 'overview', label: 'Overview', icon: '◧' }] },
+  {
+    title: 'Moderation',
+    items: [
+      { id: 'services', label: 'Services', icon: '✦' },
+      { id: 'jobs', label: 'Gigs', icon: '▤' },
+      { id: 'reports', label: 'Reports', icon: '⚑' },
+      { id: 'verification', label: 'Verification', icon: '✔' },
+    ],
+  },
+  {
+    title: 'People',
+    items: [
+      { id: 'users', label: 'Users', icon: '☺' },
+      { id: 'profiles', label: 'Talent profiles', icon: '◉' },
+    ],
+  },
+  {
+    title: 'Marketplace',
+    items: [
+      { id: 'applications', label: 'Applications', icon: '✉' },
+      { id: 'reviews', label: 'Reviews', icon: '★' },
+      { id: 'invitations', label: 'Invitations', icon: '⚡' },
+    ],
+  },
+  {
+    title: 'System',
+    items: [
+      { id: 'activity', label: 'Activity log', icon: '≡' },
+      { id: 'team', label: 'Team & launch', icon: '⚑' },
+      { id: 'settings', label: 'Site settings', icon: '⚙' },
+      { id: 'customize', label: 'Customize', icon: '◐' },
+    ],
+  },
 ]
+
+const NAV = NAV_GROUPS.flatMap(group => group.items)
 
 const DEFAULT_PREFS = {
   accent: '#0b6b4a',
@@ -48,36 +80,10 @@ const DEFAULT_PREFS = {
   defaultTab: 'overview',
   pageSize: 25,
   widgets: { stats: true, signups: true, categories: true, queue: true, activity: true },
+  checklist: {},
 }
 
 const ACCENTS = ['#0b6b4a', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#0891b2', '#334155']
-
-// ───────────── helpers ─────────────
-const toDate = value => (value?.toDate ? value.toDate() : value ? new Date(value) : null)
-const fmtDate = value => {
-  const d = toDate(value)
-  return d ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
-}
-const fmtDateTime = value => {
-  const d = toDate(value)
-  return d ? d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'
-}
-const label = s => String(s || '').replace(/_/g, ' ')
-
-function downloadCSV(filename, rows) {
-  const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`
-  const csv = rows.map(r => r.map(esc).join(',')).join('\n')
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-  const a = Object.assign(document.createElement('a'), { href: url, download: filename })
-  a.click()
-  URL.revokeObjectURL(url)
-}
-
-function errText(error) {
-  if (error?.code === 'permission-denied') return 'Permission denied. Deploy the latest firestore.rules and confirm you are an admin.'
-  if (error?.code === 'failed-precondition') return 'A Firestore index is missing. Run: firebase deploy --only firestore:indexes'
-  return error?.message || 'Something went wrong.'
-}
 
 // ───────────── root ─────────────
 export default function Admin() {
@@ -93,6 +99,12 @@ export default function Admin() {
     setToasts(t => [...t, { id, message, isError }])
     setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), isError ? 6000 : 3000)
   }, [])
+
+  // Red badges in the menu are available on every page, not only after opening the Overview.
+  useEffect(() => {
+    if (!isAdmin) return
+    getAttentionCounts().then(setCounts).catch(() => {})
+  }, [isAdmin])
 
   useEffect(() => {
     if (!isAdmin || !user) return
@@ -154,20 +166,25 @@ export default function Admin() {
     >
       <aside className={`adm-side ${menuOpen ? 'open' : ''}`}>
         <div className="adm-brand">gigspot<span>.in</span></div>
-        {NAV.map(item => (
-          <button
-            key={item.id}
-            type="button"
-            className="adm-nav"
-            aria-current={active === item.id ? 'page' : undefined}
-            onClick={() => go(item.id)}
-          >
-            <span aria-hidden="true">{item.icon}</span>
-            {item.label}
-            {item.id === 'services' && counts.services > 0 && <span className="n">{counts.services}</span>}
-            {item.id === 'verification' && counts.verification > 0 && <span className="n">{counts.verification}</span>}
-            {item.id === 'reports' && counts.reports > 0 && <span className="n">{counts.reports}</span>}
-          </button>
+        {NAV_GROUPS.map(group => (
+          <div key={group.title}>
+            <div className="adm-nav-group">{group.title}</div>
+            {group.items.map(item => (
+              <button
+                key={item.id}
+                type="button"
+                className="adm-nav"
+                aria-current={active === item.id ? 'page' : undefined}
+                onClick={() => go(item.id)}
+              >
+                <span aria-hidden="true">{item.icon}</span>
+                {item.label}
+                {item.id === 'services' && counts.services > 0 && <span className="n">{counts.services}</span>}
+                {item.id === 'verification' && counts.verification > 0 && <span className="n">{counts.verification}</span>}
+                {item.id === 'reports' && counts.reports > 0 && <span className="n">{counts.reports}</span>}
+              </button>
+            ))}
+          </div>
         ))}
         <div className="adm-side-foot">
           <span>{user.email}</span>
@@ -180,16 +197,22 @@ export default function Admin() {
         <div className="adm-top">
           <button type="button" className="adm-btn adm-menu-btn" onClick={() => setMenuOpen(o => !o)}>☰</button>
           <h1>{title}</h1>
+          <QuickFind notify={notify} />
           <span className="sp" />
         </div>
 
-        {active === 'overview' && <Overview prefs={prefs} notify={notify} go={go} onCounts={setCounts} />}
+        {active === 'overview' && <AdminOverview prefs={prefs} go={go} onCounts={setCounts} user={user} />}
         {active === 'services' && <ListingsView key="skills" collectionName="skills" prefs={prefs} notify={notify} />}
         {active === 'jobs' && <ListingsView key="jobs" collectionName="jobs" prefs={prefs} notify={notify} />}
         {active === 'users' && <UsersView prefs={prefs} notify={notify} />}
         {active === 'verification' && <VerificationView notify={notify} />}
         {active === 'reports' && <ReportsView notify={notify} />}
-        {active === 'activity' && <ActivityView notify={notify} />}
+        {active === 'profiles' && <ProfilesView prefs={prefs} notify={notify} />}
+        {active === 'applications' && <ApplicationsView prefs={prefs} notify={notify} />}
+        {active === 'reviews' && <ReviewsView prefs={prefs} notify={notify} />}
+        {active === 'invitations' && <InvitationsView prefs={prefs} notify={notify} />}
+        {active === 'activity' && <ActivityView prefs={prefs} notify={notify} />}
+        {active === 'team' && <AdminTeam prefs={prefs} updatePrefs={updatePrefs} notify={notify} user={user} />}
         {active === 'settings' && <SettingsView notify={notify} />}
         {active === 'customize' && <CustomizeView prefs={prefs} updatePrefs={updatePrefs} />}
       </main>
@@ -198,182 +221,6 @@ export default function Admin() {
         {toasts.map(t => <div key={t.id} className={`adm-toast ${t.isError ? 'err' : ''}`}>{t.message}</div>)}
       </div>
     </div>
-  )
-}
-
-// ───────────── shared UI ─────────────
-function Pill({ value }) {
-  return <span className={`adm-pill ${value}`}>{label(value) || '—'}</span>
-}
-
-function Stat({ title, value, hint, alert, onClick }) {
-  return (
-    <div className={`adm-card adm-stat ${alert && value > 0 ? 'alert' : ''}`} onClick={onClick} style={onClick ? { cursor: 'pointer' } : undefined}>
-      <small>{title}</small>
-      <b>{value ?? '…'}</b>
-      {hint && <em>{hint}</em>}
-    </div>
-  )
-}
-
-function Drawer({ onClose, children }) {
-  useEffect(() => {
-    const onKey = e => e.key === 'Escape' && onClose()
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  return (
-    <div className="adm-drawer-bg" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <aside className="adm-drawer" role="dialog" aria-modal="true">
-        <div><button type="button" className="adm-btn sm" onClick={onClose}>✕ Close</button></div>
-        {children}
-      </aside>
-    </div>
-  )
-}
-
-function useBusy() {
-  const [busy, setBusy] = useState(false)
-  const run = async fn => {
-    setBusy(true)
-    try { return await fn() } finally { setBusy(false) }
-  }
-  return [busy, run]
-}
-
-// ───────────── overview ─────────────
-function Overview({ prefs, notify, go, onCounts }) {
-  const [data, setData] = useState(null)
-  const [error, setError] = useState('')
-
-  const load = useCallback(async () => {
-    setError('')
-    try {
-      const result = await getOverview()
-      setData(result)
-      onCounts({ services: result.skills.pending, verification: result.verificationPending, reports: result.reportsOpen })
-    } catch (e) {
-      setError(errText(e))
-    }
-  }, [onCounts])
-
-  useEffect(() => { load() }, [load])
-
-  const signups = useMemo(() => {
-    if (!data) return []
-    const days = []
-    for (let i = 13; i >= 0; i -= 1) {
-      const d = new Date()
-      d.setHours(0, 0, 0, 0)
-      d.setDate(d.getDate() - i)
-      days.push({ key: d.toDateString(), label: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), n: 0 })
-    }
-    data.recentUsers.forEach(u => {
-      const d = toDate(u.createdAt)
-      const slot = d && days.find(x => x.key === new Date(d.getFullYear(), d.getMonth(), d.getDate()).toDateString())
-      if (slot) slot.n += 1
-    })
-    return days
-  }, [data])
-
-  if (error) return <div className="adm-card"><p>{error}</p><button className="adm-btn" onClick={load}>Retry</button></div>
-  if (!data) return <p className="adm-empty">Loading dashboard…</p>
-
-  const w = prefs.widgets
-  const maxCat = Math.max(1, ...data.categories.map(c => c.jobs + c.skills))
-  const maxSignup = Math.max(1, ...signups.map(s => s.n))
-
-  return (
-    <>
-      <div className="adm-top" style={{ marginTop: -8 }}>
-        <span className="sp" />
-        <button type="button" className="adm-btn" onClick={load}>↻ Refresh</button>
-      </div>
-
-      {w.stats && (
-        <div className="adm-grid adm-stats">
-          <Stat title="Services awaiting review" value={data.skills.pending} alert hint="Needs your decision" onClick={() => go('services')} />
-          <Stat title="Open reports" value={data.reportsOpen} alert hint="Safety reports to review" onClick={() => go('reports')} />
-          <Stat title="Verification requests" value={data.verificationPending} alert hint="Profiles waiting for a check" onClick={() => go('verification')} />
-          <Stat title="Live services" value={data.skills.live} hint={`${data.skills.total} total`} />
-          <Stat title="Live hiring requests" value={data.jobs.live} hint={`${data.jobs.total} total`} />
-          <Stat title="Users" value={data.users.total} hint={`${data.users.banned} banned`} onClick={() => go('users')} />
-          <Stat title="Suspended listings" value={data.skills.suspended + data.jobs.suspended} alert />
-        </div>
-      )}
-
-      <div className="adm-grid adm-2col">
-        {w.signups && (
-          <div className="adm-card">
-            <h3>New users · last 14 days</h3>
-            <svg viewBox="0 0 280 90" width="100%" role="img" aria-label="New users per day">
-              {signups.map((s, i) => {
-                const h = (s.n / maxSignup) * 62
-                return (
-                  <g key={s.key}>
-                    <rect x={i * 20 + 3} y={70 - h} width="14" height={Math.max(h, 1.5)} rx="3" fill="var(--a)" opacity={s.n ? 1 : 0.25}>
-                      <title>{`${s.label}: ${s.n}`}</title>
-                    </rect>
-                  </g>
-                )
-              })}
-              <text x="3" y="86" fontSize="8" fill="var(--muted)">{signups[0]?.label}</text>
-              <text x="277" y="86" fontSize="8" fill="var(--muted)" textAnchor="end">{signups.at(-1)?.label}</text>
-            </svg>
-          </div>
-        )}
-
-        {w.categories && (
-          <div className="adm-card">
-            <h3>Listings by category</h3>
-            <div className="adm-bars">
-              {data.categories.map(c => (
-                <div className="adm-bar" key={c.name}>
-                  {c.name}
-                  <i><u style={{ width: `${((c.jobs + c.skills) / maxCat) * 100}%` }} /></i>
-                  <span>{c.jobs + c.skills}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="adm-grid adm-2col">
-        {w.queue && (
-          <div className="adm-card">
-            <h3>Review queue</h3>
-            {data.pending.length === 0 ? <p className="adm-empty">Nothing waiting. 🎉</p> : (
-              <div className="adm-list">
-                {data.pending.map(item => (
-                  <div key={item.id}>
-                    <div className="grow"><b>{item.title}</b><small>{item.postedBy?.name} · {fmtDate(item.createdAt)}</small></div>
-                    <button type="button" className="adm-btn sm" onClick={() => go('services')}>Review</button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {w.activity && (
-          <div className="adm-card">
-            <h3>Recent admin activity</h3>
-            {data.activity.length === 0 ? <p className="adm-empty">No actions yet.</p> : (
-              <div className="adm-list">
-                {data.activity.map(a => (
-                  <div key={a.id}>
-                    <div className="grow"><b>{label(a.action)}</b><small>{a.listingTitle || a.targetEmail || ''} · {a.actorEmail}</small></div>
-                    <small>{fmtDateTime(a.createdAt)}</small>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </>
   )
 }
 
@@ -394,6 +241,8 @@ function ListingsView({ collectionName, prefs, notify }) {
   const [selected, setSelected] = useState(new Set())
   const [open, setOpen] = useState(null)
   const [reason, setReason] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState({ title: '', description: '' })
   const [busy, run] = useBusy()
 
   const load = useCallback(async (reset = true) => {
@@ -459,6 +308,18 @@ function ListingsView({ collectionName, prefs, notify }) {
     }
   }
 
+  async function saveEdit() {
+    try {
+      await run(() => editListingContent(collectionName, open, draft))
+      notify('Wording updated (the change is in the activity log)')
+      setOpen({ ...open, title: draft.title.trim(), description: draft.description.trim() })
+      setEditing(false)
+      load(true)
+    } catch (e) {
+      notify(errText(e), true)
+    }
+  }
+
   const chosen = items.filter(i => selected.has(i.id))
 
   return (
@@ -502,7 +363,7 @@ function ListingsView({ collectionName, prefs, notify }) {
           </thead>
           <tbody>
             {visible.map(item => (
-              <tr key={item.id} onClick={() => { setOpen(item); setReason('') }}>
+              <tr key={item.id} onClick={() => { setOpen(item); setReason(''); setEditing(false) }}>
                 <td onClick={e => e.stopPropagation()}>
                   <input type="checkbox" checked={selected.has(item.id)} onChange={() => toggle(item.id)} aria-label={`Select ${item.title}`} />
                 </td>
@@ -556,11 +417,30 @@ function ListingsView({ collectionName, prefs, notify }) {
             <dt>Pay</dt><dd>{formatPay(open)}</dd>
             <dt>Tags</dt><dd>{(open.tags || []).join(', ') || '—'}</dd>
             <dt>Views</dt><dd>{open.views || 0}</dd>
+            {!isSkills && (<><dt>Applicants</dt><dd>{open.applicantsCount || 0}</dd></>)}
+            {!isSkills && open.gigType && (<><dt>Gig type</dt><dd>{label(open.gigType)}{open.urgent ? ' · urgent' : ''}</dd></>)}
+            <dt>Featured</dt><dd>{open.featured ? 'Yes' : 'No'}</dd>
             <dt>Created</dt><dd>{fmtDateTime(open.createdAt)}</dd>
+            <dt>Last updated</dt><dd>{fmtDateTime(open.updatedAt)}</dd>
+            <dt>ID</dt><dd><small>{open.id}</small></dd>
             {open.rejectionReason && (<><dt>Rejected for</dt><dd>{open.rejectionReason}</dd></>)}
             {open.moderationReason && (<><dt>Suspended for</dt><dd>{open.moderationReason}</dd></>)}
           </dl>
-          <div className="adm-desc">{open.description}</div>
+          {editing ? (
+            <div className="adm-grid">
+              <label className="adm-field"><span>Title</span><input value={draft.title} maxLength={100} onChange={e => setDraft({ ...draft, title: e.target.value })} /></label>
+              <label className="adm-field"><span>Description</span><textarea rows={6} value={draft.description} maxLength={3000} onChange={e => setDraft({ ...draft, description: e.target.value })} /></label>
+              <div className="adm-actions">
+                <button type="button" className="adm-btn primary" disabled={busy} onClick={saveEdit}>Save wording</button>
+                <button type="button" className="adm-btn" onClick={() => setEditing(false)}>Cancel</button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="adm-desc">{open.description}</div>
+              <div><button type="button" className="adm-btn sm" onClick={() => { setDraft({ title: open.title, description: open.description }); setEditing(true) }}>✎ Edit wording (for example to remove a phone number)</button></div>
+            </>
+          )}
           {(open.portfolio || []).length > 0 && (
             <div className="adm-list">
               {open.portfolio.map(link => (
@@ -634,7 +514,7 @@ function UsersView({ prefs, notify }) {
     setReason('')
     setNote(user.adminNote || '')
     setStats(null)
-    getUserStats(user.id).then(setStats).catch(() => {})
+    getFullUserStats(user.id).then(setStats).catch(() => {})
   }
 
   const visible = useMemo(() => {
@@ -712,7 +592,12 @@ function UsersView({ prefs, notify }) {
             <dt>Email verified</dt><dd>{open.emailVerified ? 'Yes' : 'No'}</dd>
             <dt>Joined</dt><dd>{fmtDateTime(open.createdAt)}</dd>
             <dt>Last login</dt><dd>{fmtDateTime(open.lastLoginAt)}</dd>
-            <dt>Listings</dt><dd>{stats ? `${stats.skills} services · ${stats.jobs} requests` : '…'}</dd>
+            <dt>Gigs posted</dt><dd>{stats ? stats.jobs : '…'}</dd>
+            <dt>Services posted</dt><dd>{stats ? stats.skills : '…'}</dd>
+            <dt>Applications sent</dt><dd>{stats ? stats.applied : '…'}</dd>
+            <dt>Applications received</dt><dd>{stats ? stats.received : '…'}</dd>
+            <dt>Reviews received</dt><dd>{stats ? stats.reviewsReceived : '…'}</dd>
+            <dt>Reports against</dt><dd>{stats ? (stats.reportsAgainst > 0 ? <b style={{ color: 'var(--danger)' }}>{stats.reportsAgainst}</b> : 0) : '…'}</dd>
             {open.bannedReason && (<><dt>Ban reason</dt><dd>{open.bannedReason}</dd></>)}
           </dl>
 
@@ -830,7 +715,7 @@ function VerificationView({ notify }) {
                   <div className="t">{profile.profileType === 'business' && profile.businessName ? profile.businessName : profile.name}</div>
                   <div className="s">{profile.headline}</div>
                 </td>
-                <td>{profile.profileType === 'business' ? 'Business' : 'Individual'}</td>
+                <td>{profile.profileType === 'business' ? 'Business' : 'Freelancer'}</td>
                 <td>{profile.district}{profile.town ? ` · ${profile.town}` : ''}</td>
                 <td><div className="t">{profile.verificationNote || '—'}</div></td>
                 <td><Pill value={profile.verificationStatus === 'verified' ? 'published' : profile.verificationStatus === 'rejected' ? 'rejected' : 'pending_review'} /></td>
@@ -847,7 +732,7 @@ function VerificationView({ notify }) {
           <h2>{open.profileType === 'business' && open.businessName ? open.businessName : open.name}</h2>
           <dl className="adm-kv">
             <dt>Account holder</dt><dd>{open.name}</dd>
-            <dt>Type</dt><dd>{open.profileType === 'business' ? 'Business' : 'Individual'}</dd>
+            <dt>Type</dt><dd>{open.profileType === 'business' ? 'Business' : 'Freelancer'}</dd>
             <dt>Location</dt><dd>{open.district}{open.town ? `, ${open.town}` : ''}</dd>
             <dt>Headline</dt><dd>{open.headline || '—'}</dd>
             <dt>Skills</dt><dd>{(open.skills || []).join(', ') || '—'}</dd>
@@ -1005,55 +890,6 @@ function ReportsView({ notify }) {
   )
 }
 
-// ───────────── activity log ─────────────
-function ActivityView({ notify }) {
-  const [items, setItems] = useState([])
-  const [cursor, setCursor] = useState(null)
-  const [hasMore, setHasMore] = useState(false)
-  const [loading, setLoading] = useState(true)
-
-  const load = useCallback(async (reset = true) => {
-    setLoading(true)
-    try {
-      const page = await listAudit({ cursor: reset ? null : cursor })
-      setItems(current => (reset ? page.items : [...current, ...page.items]))
-      setCursor(page.cursor)
-      setHasMore(page.hasMore)
-    } catch (e) {
-      notify(errText(e), true)
-    } finally {
-      setLoading(false)
-    }
-  }, [cursor, notify])
-
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { load(true) }, [])
-
-  return (
-    <>
-      <div className="adm-tablewrap">
-        <table>
-          <thead><tr><th>When</th><th>Action</th><th>Target</th><th>Reason</th><th>By</th></tr></thead>
-          <tbody>
-            {items.map(a => (
-              <tr key={a.id} style={{ cursor: 'default' }}>
-                <td>{fmtDateTime(a.createdAt)}</td>
-                <td><b>{label(a.action)}</b></td>
-                <td>{a.listingTitle || a.targetEmail || a.listingId || '—'}</td>
-                <td>{a.reason || '—'}</td>
-                <td>{a.actorEmail}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!loading && items.length === 0 && <p className="adm-empty">No admin actions recorded yet.</p>}
-        {loading && <p className="adm-empty">Loading…</p>}
-      </div>
-      {hasMore && !loading && <p style={{ textAlign: 'center' }}><button type="button" className="adm-btn" onClick={() => load(false)}>Load more</button></p>}
-    </>
-  )
-}
-
 // ───────────── site settings (applies to the public site) ─────────────
 function SettingsView({ notify }) {
   const [s, setS] = useState(null)
@@ -1072,6 +908,7 @@ function SettingsView({ notify }) {
         announcementText: (s.announcementText || '').slice(0, 240),
         announcementTone: s.announcementTone || 'info',
         autoApproveServices: !!s.autoApproveServices,
+        verificationOpen: !!s.verificationOpen,
       }))
       await getSiteSettings(true)
       notify('Settings saved — live on the public site')
@@ -1087,6 +924,10 @@ function SettingsView({ notify }) {
         <label className="adm-switch">
           <input type="checkbox" checked={!!s.autoApproveServices} onChange={e => set({ autoApproveServices: e.target.checked })} />
           <span><b>Auto-approve new services</b><small>Off: every new or edited service waits in the review queue. On: services go live immediately (you can still suspend them).</small></span>
+        </label>
+        <label className="adm-switch">
+          <input type="checkbox" checked={!!s.verificationOpen} onChange={e => set({ verificationOpen: e.target.checked })} />
+          <span><b>Accept verification requests</b><small>Off for now: verification is planned as a paid feature, so people see "coming soon" and cannot request it. Turn it on only when you are ready to review requests. Existing badges stay.</small></span>
         </label>
       </div>
 

@@ -356,3 +356,147 @@ export async function banReportedUser(report, reason) {
   if (!snapshot.exists()) throw new Error('That user has no account record yet.')
   await setUserBanned({ id: snapshot.id, ...snapshot.data() }, true, reason)
 }
+
+// ───────────── more lists for the extended dashboard ─────────────
+async function page(name, { status = 'all', cursor = null, pageSize = 50, orderField = 'createdAt', filterField = 'status' } = {}) {
+  const constraints = []
+  if (status !== 'all') constraints.push(where(filterField, '==', status))
+  constraints.push(orderBy(orderField, 'desc'))
+  if (cursor) constraints.push(startAfter(cursor))
+  constraints.push(limit(pageSize))
+
+  const snapshot = await getDocs(query(colRef(name), ...constraints))
+  return { items: mapDocs(snapshot), cursor: snapshot.docs.at(-1) || null, hasMore: snapshot.size === pageSize }
+}
+
+export const listApplications = options => page('applications', options)
+export const listInvitations = options => page('invitations', options)
+export const listProfiles = options => page('profiles', { ...options, orderField: 'updatedAt' })
+export const listReviews = options => page('reviews', options)
+
+// ───────────── more actions (every one is written to the audit log) ─────────────
+export async function deleteReview(review, reason = '') {
+  const batch = writeBatch(db)
+  batch.delete(doc(db, 'reviews', review.id))
+  audit(batch, auth.currentUser, {
+    action: 'review_deleted',
+    targetUid: review.revieweeUid || '',
+    listingId: review.gigId || '',
+    listingTitle: review.gigTitle || '',
+    reason: reason.trim(),
+  })
+  await batch.commit()
+}
+
+export async function setProfileListed(profile, listed, reason = '') {
+  const batch = writeBatch(db)
+  batch.update(doc(db, 'profiles', profile.id), { listed })
+  audit(batch, auth.currentUser, {
+    action: listed ? 'profile_shown' : 'profile_hidden',
+    targetUid: profile.id,
+    targetEmail: profile.name || '',
+    reason: reason.trim(),
+  })
+  await batch.commit()
+}
+
+// Edit the wording of a listing (for example to remove a phone number). The owner's text is kept in the log.
+export async function editListingContent(collectionName, listing, { title, description }) {
+  if (title.trim().length < 5 || description.trim().length < 20) throw new Error('Title needs 5+ characters and description 20+.')
+  const batch = writeBatch(db)
+  batch.update(doc(db, collectionName, listing.id), {
+    title: title.trim().slice(0, 100),
+    description: description.trim().slice(0, 3000),
+    moderatedBy: auth.currentUser.uid,
+    moderatedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  })
+  audit(batch, auth.currentUser, {
+    action: 'listing_edited',
+    collectionName,
+    listingId: listing.id,
+    listingTitle: title.trim().slice(0, 100),
+    reason: `Previous title: ${String(listing.title || '').slice(0, 100)}`,
+    previousStatus: listing.status || '',
+  })
+  await batch.commit()
+}
+
+export async function getFullUserStats(uid) {
+  const [jobs, skills, applied, received, reportsAgainst, reviewsReceived] = await Promise.all([
+    count(query(colRef('jobs'), where('postedBy.uid', '==', uid))),
+    count(query(colRef('skills'), where('postedBy.uid', '==', uid))),
+    count(query(colRef('applications'), where('applicantUid', '==', uid))),
+    count(query(colRef('applications'), where('gigOwnerUid', '==', uid))),
+    count(query(colRef('reports'), where('targetOwnerUid', '==', uid))),
+    count(query(colRef('reviews'), where('revieweeUid', '==', uid))),
+  ])
+  return { jobs, skills, applied, received, reportsAgainst, reviewsReceived }
+}
+
+// The admin team (read-only here; new admins are created by hand in the Firebase Console).
+export async function getTeam() {
+  const snapshot = await getDocs(colRef('admins'))
+  return Promise.all(snapshot.docs.map(async item => {
+    let user = null
+    try {
+      const found = await getDoc(doc(db, 'users', item.id))
+      user = found.exists() ? found.data() : null
+    } catch { /* not readable */ }
+    return { id: item.id, role: item.data().role || 'admin', name: user?.name || '', email: user?.email || '', lastLoginAt: user?.lastLoginAt || null }
+  }))
+}
+
+// Find people and listings quickly from the top search box.
+export async function quickFind(text) {
+  const q = text.trim()
+  if (q.length < 2) return []
+
+  const variants = [...new Set([q, q.toLowerCase(), q.charAt(0).toUpperCase() + q.slice(1)])]
+  const prefix = (name, field, value) =>
+    getDocs(query(colRef(name), where(field, '>=', value), where(field, '<=', `${value}\uf8ff`), orderBy(field), limit(5)))
+      .then(mapDocs)
+      .catch(() => [])
+
+  const jobs = []
+  const tasks = []
+
+  if (q.length >= 20) {
+    tasks.push(getDoc(doc(db, 'users', q)).then(found => (found.exists() ? [{ type: 'user', id: found.id, ...found.data() }] : [])).catch(() => []))
+    tasks.push(getDoc(doc(db, 'jobs', q)).then(found => (found.exists() ? [{ type: 'gig', id: found.id, ...found.data() }] : [])).catch(() => []))
+    tasks.push(getDoc(doc(db, 'skills', q)).then(found => (found.exists() ? [{ type: 'service', id: found.id, ...found.data() }] : [])).catch(() => []))
+  }
+
+  for (const value of variants) {
+    tasks.push(prefix('users', 'email', value).then(list => list.map(item => ({ type: 'user', ...item }))))
+    tasks.push(prefix('users', 'name', value).then(list => list.map(item => ({ type: 'user', ...item }))))
+    tasks.push(prefix('jobs', 'title', value).then(list => list.map(item => ({ type: 'gig', ...item }))))
+    tasks.push(prefix('skills', 'title', value).then(list => list.map(item => ({ type: 'service', ...item }))))
+  }
+
+  const seen = new Set()
+  const results = (await Promise.all(tasks)).flat(); jobs.push(...results)
+  return jobs.filter(item => {
+    const key = `${item.type}-${item.id}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  }).slice(0, 12)
+}
+
+// How many documents each collection holds (a quick sense of data volume).
+export async function getCollectionCounts() {
+  const names = ['users', 'profiles', 'jobs', 'skills', 'applications', 'reviews', 'invitations', 'reports', 'adminAudit']
+  const entries = await Promise.all(names.map(async name => [name, await count(query(colRef(name)))]))
+  return Object.fromEntries(entries)
+}
+
+// The three "needs attention" numbers shown as red badges in the side menu.
+export async function getAttentionCounts() {
+  const [services, verification, reports] = await Promise.all([
+    count(query(colRef('skills'), where('status', '==', 'pending_review'))),
+    count(query(colRef('profiles'), where('verificationStatus', '==', 'pending'))),
+    count(query(colRef('reports'), where('status', '==', 'open'))),
+  ])
+  return { services, verification, reports }
+}

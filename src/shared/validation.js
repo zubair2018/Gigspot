@@ -197,7 +197,7 @@ export function validateProfile(form) {
   if ((form.headline || '').length > 80) return 'Headline must be 80 characters or fewer.'
   if ((form.bio || '').length > 600) return 'About you must be 600 characters or fewer.'
 
-  if (!Object.keys(PROFILE_TYPES).includes(form.profileType)) return 'Choose individual or business.'
+  if (!Object.keys(PROFILE_TYPES).includes(form.profileType)) return 'Choose freelancer or business.'
   if (form.profileType === 'business') {
     const businessName = form.businessName?.trim() || ''
     if (businessName.length < 2 || businessName.length > 80) {

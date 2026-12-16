@@ -6,7 +6,7 @@ export default function UnreadBadge() {
   if (!unreadCount) return null
 
   return (
-    <b className="mk-count" aria-label={`${unreadCount} unread conversations`}>
+    <b className="mk-badge" aria-label={`${unreadCount} unread conversations`}>
       {unreadCount > 9 ? '9+' : unreadCount}
     </b>
   )

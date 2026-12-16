@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { SavedListingsProvider } from './context/SavedListingsContext'
 import { MessagesProvider } from './context/MessagesContext'
+import { NotificationsProvider } from './context/NotificationsContext'
 import Navbar from './components/Navbar'
 import BottomNav from './components/BottomNav'
 import SiteBanner from './components/SiteBanner'
@@ -11,6 +12,7 @@ import UnreadBanner from './components/UnreadBanner'
 import NotFound from './pages/NotFound'
 import { applyMeta } from './shared/pageTitle'
 import { getRouteMeta } from './shared/routeMeta'
+import { ADMIN_PATH } from './shared/adminPath'
 import Home from './pages/Home'
 
 // Every page except Home is loaded only when the visitor opens it.
@@ -48,7 +50,9 @@ export default function App() {
       <SavedListingsProvider>
         <BrowserRouter>
           <MessagesProvider>
-            <Shell />
+            <NotificationsProvider>
+              <Shell />
+            </NotificationsProvider>
           </MessagesProvider>
         </BrowserRouter>
       </SavedListingsProvider>
@@ -58,7 +62,7 @@ export default function App() {
 
 function Shell() {
   const { pathname } = useLocation()
-  const inAdmin = pathname.startsWith('/admin')
+  const inAdmin = pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`)
 
   // Tab title, description and noindex for every page, from one table (src/shared/routeMeta.js).
   useEffect(() => {
@@ -113,7 +117,7 @@ function Shell() {
         <Route path="/chat/:chatId" element={<RequireUser><Chat /></RequireUser>} />
 
         <Route
-          path="/admin/*"
+          path={`${ADMIN_PATH}/*`}
           element={
             <RequireUser>
               <Suspense fallback={<p style={{ padding: 32 }}>Loading admin…</p>}>

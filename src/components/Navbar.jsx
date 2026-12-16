@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import NotificationBell from './NotificationBell'
 import UnreadBadge from './UnreadBadge'
+import { ADMIN_PATH } from '../shared/adminPath'
 
 export default function Navbar() {
   const { user, logout, isAdmin } = useAuth()
@@ -105,7 +106,7 @@ export default function Navbar() {
                     <Link to="/my-jobs">My gigs</Link>
                     <Link to="/my-skills">My services</Link>
                     <Link to="/saved">Saved listings</Link>
-                    {isAdmin && <Link to="/admin">Admin dashboard</Link>}
+                    {isAdmin && <Link to={ADMIN_PATH}>Admin dashboard</Link>}
 
                     <button
                       type="button"
@@ -130,18 +131,21 @@ export default function Navbar() {
           )}
         </nav>
 
-        <button
-          type="button"
-          className="gs-mobile-toggle"
-          onClick={() => toggleMenu('mobile')}
-          aria-label="Toggle navigation"
-          aria-expanded={openMenu === 'mobile'}
-          aria-controls="gigspot-mobile-menu"
-        >
-          <span className={`gs-burger ${openMenu === 'mobile' ? 'open' : ''}`} aria-hidden="true">
-            <i /><i /><i />
-          </span>
-        </button>
+        <div className="gs-mobile-actions">
+          <NotificationBell />
+          <button
+            type="button"
+            className="gs-mobile-toggle"
+            onClick={() => toggleMenu('mobile')}
+            aria-label="Toggle navigation"
+            aria-expanded={openMenu === 'mobile'}
+            aria-controls="gigspot-mobile-menu"
+          >
+            <span className={`gs-burger ${openMenu === 'mobile' ? 'open' : ''}`} aria-hidden="true">
+              <i /><i /><i />
+            </span>
+          </button>
+        </div>
       </div>
 
       {openMenu === 'mobile' && (
@@ -157,7 +161,7 @@ export default function Navbar() {
               <Link to="/my-jobs">My gigs</Link>
               <Link to="/my-skills">My services</Link>
               <Link to="/saved">Saved listings</Link>
-              {isAdmin && <Link to="/admin">Admin dashboard</Link>}
+              {isAdmin && <Link to={ADMIN_PATH}>Admin dashboard</Link>}
 
               <button
                 type="button"

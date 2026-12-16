@@ -1,3 +1,5 @@
+import { ADMIN_PATH } from './adminPath.js'
+
 const SITE = 'gigspot.in'
 
 export const DEFAULT_META = {
@@ -26,7 +28,7 @@ const RULES = [
   ['/forgot-password', page('Reset your password', 'Reset your gigspot.in password.')],
 
   // private: never shown in search results
-  ['/admin', hidden('Admin')],
+  [ADMIN_PATH, hidden('Admin')],
   ['/dashboard', hidden('Dashboard')],
   ['/messages', hidden('Messages')],
   ['/chat', hidden('Conversation')],

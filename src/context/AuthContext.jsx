@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import {
+  browserPopupRedirectResolver,
   getRedirectResult,
   onAuthStateChanged,
   reload,
@@ -12,6 +13,27 @@ import { auth, db, googleProvider } from '../firebase/config'
 import { createOrUpdateUser } from '../firebase/db'
 
 const AuthContext = createContext(null)
+
+// Remember that a Google redirect sign-in is in progress, so we only look for its result then.
+// (A harmless true/false flag, never a token.)
+const REDIRECT_FLAG = 'gs-google-redirect'
+
+function flagRedirect(on) {
+  try {
+    if (on) window.sessionStorage.setItem(REDIRECT_FLAG, '1')
+    else window.sessionStorage.removeItem(REDIRECT_FLAG)
+  } catch {
+    // storage can be unavailable (private mode); sign-in still works
+  }
+}
+
+function redirectPending() {
+  try {
+    return window.sessionStorage.getItem(REDIRECT_FLAG) === '1'
+  } catch {
+    return false
+  }
+}
 
 function readableAuthError(error) {
   const code = error?.code || ''
@@ -64,8 +86,11 @@ export function AuthProvider({ children }) {
     let isMounted = true
 
     async function handleGoogleRedirect() {
+      if (!redirectPending()) return
+      flagRedirect(false)
+
       try {
-        await getRedirectResult(auth)
+        await getRedirectResult(auth, browserPopupRedirectResolver)
       } catch (error) {
         console.error('Google redirect sign-in error:', error)
 
@@ -131,7 +156,7 @@ export function AuthProvider({ children }) {
     setAuthError('')
 
     try {
-      const result = await signInWithPopup(auth, googleProvider)
+      const result = await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver)
       return result?.user || null
     } catch (error) {
       console.error('Google popup sign-in error:', error)
@@ -142,7 +167,8 @@ export function AuthProvider({ children }) {
 
       if (needsRedirect) {
         try {
-          await signInWithRedirect(auth, googleProvider)
+          flagRedirect(true)
+          await signInWithRedirect(auth, googleProvider, browserPopupRedirectResolver)
           return
         } catch (redirectError) {
           console.error('Google redirect fallback error:', redirectError)
