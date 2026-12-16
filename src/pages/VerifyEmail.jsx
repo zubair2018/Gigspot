@@ -3,20 +3,9 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { sendEmailVerification } from 'firebase/auth'
 import { useAuth } from '../context/AuthContext'
 import { auth } from '../firebase/config'
+import { safeReturnPath } from '../shared/safeRedirect'
 
-function safeDestination(value) {
-  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
-    return '/my-jobs'
-  }
-
-  const destination = new URL(value, window.location.origin)
-  if (destination.origin !== window.location.origin) return '/my-jobs'
-  if (['/signin', '/signup', '/forgot-password', '/verify-email'].includes(destination.pathname)) {
-    return '/my-jobs'
-  }
-
-  return `${destination.pathname}${destination.search}${destination.hash}`
-}
+const safeDestination = value => safeReturnPath(value, { fallback: '/my-jobs' })
 
 export default function VerifyEmail() {
   const { user, refreshCurrentUser, logout } = useAuth()
@@ -70,21 +59,14 @@ export default function VerifyEmail() {
   }
 
   async function switchAccount() {
-    setError('')
-    setMessage('')
-
-    try {
-      await logout()
-      navigate(`/signin?returnTo=${encodeURIComponent(destination)}`, { replace: true })
-    } catch {
-      setError('Could not sign out. Please try again.')
-    }
+    await logout()
+    navigate(`/signin?returnTo=${encodeURIComponent(destination)}`, { replace: true })
   }
 
   return (
     <main className="gs-auth-shell">
       <section className="gs-auth-card">
-        <Link to="/" className="gs-logo">gigspot<span>.in</span></Link>
+        <Link to="/" className="gs-logo">gigspot<span>.</span></Link>
         <p className="gs-eyebrow">One quick account check</p>
         <h1>Verify your email</h1>
         <p className="gs-auth-description">
