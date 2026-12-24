@@ -1,5 +1,6 @@
-// One place that owns the browser tab title and the <meta> tags.
-// The unread-message count "(2)" is added on top of whatever page title is current.
+
+const SITE_URL = 'https://gigspot.in'
+
 let base = typeof document === 'undefined' ? '' : document.title
 let unread = 0
 
@@ -8,14 +9,35 @@ function render() {
   document.title = unread > 0 ? `(${unread}) ${base}` : base
 }
 
-function setTag(name, content) {
-  let tag = document.head.querySelector(`meta[name="${name}"]`)
+function setMeta(attribute, key, content) {
+  let tag = document.head.querySelector(
+    `meta[${attribute}="${key}"]`
+  )
+
   if (!tag) {
     tag = document.createElement('meta')
-    tag.setAttribute('name', name)
+    tag.setAttribute(attribute, key)
     document.head.appendChild(tag)
   }
+
   tag.setAttribute('content', content)
+}
+
+function setCanonical(pathname) {
+  let link = document.head.querySelector(
+    'link[rel="canonical"]'
+  )
+
+  if (!link) {
+    link = document.createElement('link')
+    link.setAttribute('rel', 'canonical')
+    document.head.appendChild(link)
+  }
+
+  link.setAttribute(
+    'href',
+    `${SITE_URL}${pathname === '/' ? '/' : pathname}`
+  )
 }
 
 export function setUnreadCount(count) {
@@ -23,10 +45,27 @@ export function setUnreadCount(count) {
   render()
 }
 
-export function applyMeta({ title, description, noindex }) {
+export function applyMeta({ title, description, noindex }, pathname = '/') {
   base = title
   render()
+
   if (typeof document === 'undefined') return
-  if (description) setTag('description', description)
-  setTag('robots', noindex ? 'noindex, nofollow' : 'index, follow')
+
+  if (description) {
+    setMeta('name', 'description', description)
+    setMeta('property', 'og:description', description)
+  }
+
+  setMeta(
+    'name',
+    'robots',
+    noindex ? 'noindex, nofollow' : 'index, follow'
+  )
+
+  setMeta('property', 'og:title', title)
+  setMeta('property', 'og:type', 'website')
+  setMeta('property', 'og:site_name', 'GigSpot')
+  setMeta('property', 'og:url', `${SITE_URL}${pathname}`)
+
+  setCanonical(pathname)
 }

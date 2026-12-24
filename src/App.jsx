@@ -66,7 +66,7 @@ function Shell() {
 
   // Tab title, description and noindex for every page, from one table (src/shared/routeMeta.js).
   useEffect(() => {
-    applyMeta(getRouteMeta(pathname))
+    applyMeta(getRouteMeta(pathname), pathname)
   }, [pathname])
 
   return (

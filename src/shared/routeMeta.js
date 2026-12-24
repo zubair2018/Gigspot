@@ -2,19 +2,27 @@ import { ADMIN_PATH } from './adminPath.js'
 
 const SITE = 'gigspot.in'
 
+
 export const DEFAULT_META = {
-  title: `${SITE} — Find Work. Hire Talent. Grow Together.`,
+  title: 'GigSpot Kashmir | Find Local Gigs & Hire Talent',
   description:
-    'gigspot.in is a Kashmir-focused marketplace to find work and hire talent across Jammu and Kashmir. Free to join, post a gig, apply and chat.',
+    'Find local gigs, discover work opportunities and hire talented people in Kashmir. GigSpot connects students, freelancers, skilled individuals, businesses and startups across Jammu and Kashmir.',
   noindex: false,
 }
+
 
 const page = (title, description, noindex = false) => ({ title: `${title} · ${SITE}`, description, noindex })
 const hidden = title => page(title, '', true)
 
 // Which page is this? [path prefix, meta]. Private pages are marked noindex so search engines skip them.
 const RULES = [
-  ['/explore', page('Explore gigs and talent', 'Browse gigs, local services and talent across Jammu and Kashmir. Filter by district, category and budget.')],
+  [
+  '/explore',
+  page(
+    'Explore Gigs and Local Talent in Kashmir',
+    'Discover local work opportunities, freelance gigs, services and skilled professionals across Jammu and Kashmir. Find opportunities or connect with local talent.'
+  ),
+],
   ['/talent', page('Talent directory', 'Find trusted freelancers and local professionals near you, including people available today.')],
   ['/job', page('Gig details', 'See the details of this gig or service and apply or message on gigspot.in.')],
   ['/u', page('Profile', 'View this profile, skills, reviews and availability on gigspot.in.')],
