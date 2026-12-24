@@ -2,6 +2,8 @@
 # (/admin is deliberately NOT listed here: listing it would advertise it. It is hidden with a noindex tag instead.)
 User-agent: *
 Allow: /
+Sitemap: https://gigspot.in/sitemap.xml
+
 Disallow: /dashboard
 Disallow: /messages
 Disallow: /chat/
@@ -14,3 +16,4 @@ Disallow: /my-jobs
 Disallow: /my-skills
 Disallow: /gig/
 Disallow: /verify-email
+
